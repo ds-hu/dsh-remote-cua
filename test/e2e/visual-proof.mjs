@@ -565,9 +565,22 @@ export async function visualProof({ authUrl, artifactsDir, log = () => {} }) {
         throw new Error('changing the log limit asked for a restart, although no listener serves it');
       }
       log(`  saving log limit ${next} answered "${text.replace(/\s+/gu, ' ').trim()}" inside the viewport`);
+
+      // Evidence for the reported defect itself: the result is on screen next to
+      // the control that produced it, not in a banner above every card.
+      await capture('remote-cua-settings-saved');
     });
 
-    await step('capture the light theme', () => capture('remote-cua-light'));
+    await step('capture the light theme', async () => {
+      // The shell scrolls an inner pane, and that pane is still at the settings
+      // card after the save above: bring the page's own top back so the captures
+      // show the status card the review asked about rather than a scrolled view.
+      await page.locator('[data-testid="rc-status"]').first().evaluate((element) => {
+        element.scrollIntoView({ block: 'start', behavior: 'instant' });
+      });
+      await page.waitForTimeout(300);
+      await capture('remote-cua-light');
+    });
 
     await step('capture the dark theme', async () => {
       // The theme service follows `prefers-color-scheme` while its preference is
