@@ -574,8 +574,8 @@ export async function visualProof({ authUrl, artifactsDir, log = () => {} }) {
     await step('capture the light theme', async () => {
       // The shell scrolls an inner pane, and that pane is still at the settings
       // card after the save above: bring the page's own top back so the captures
-      // show the status card the review asked about rather than a scrolled view.
-      await page.locator('[data-testid="rc-status"]').first().evaluate((element) => {
+      // show the whole console from the warning banner down.
+      await page.locator('[data-testid="rc-page"]').first().evaluate((element) => {
         element.scrollIntoView({ block: 'start', behavior: 'instant' });
       });
       await page.waitForTimeout(300);
