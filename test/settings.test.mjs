@@ -2,9 +2,14 @@
  * Settings: detection, the accept/reject matrix, the API-key rules, and the
  * on-disk document.
  *
- * These tests encode `docs/CONTRACT.md` § "Settings document" and the
- * "exposed-without-key" rule. They touch only `lib/settings.js` and temporary
- * directories: no network, no Host, no gateway.
+ * These tests encode `docs/CONTRACT.md` § "Settings document". The document is
+ * validated here as a *shape*; the "exposed-without-key" rule depends on whether
+ * a key is stored, so it belongs to `lib/service.js` and is proved in
+ * `test/service.test.mjs`. This file keeps the predicate itself (`assertBindable`,
+ * which is given `keySet`) and the shape checks that surround it.
+ *
+ * It touches only `lib/settings.js` and temporary directories: no network, no
+ * Host, no gateway.
  *
  * Run: node --test test/settings.test.mjs
  */
@@ -376,13 +381,36 @@ describe('dsh-remote-cua settings: the accept/reject matrix', () => {
   });
 });
 
-describe('dsh-remote-cua settings: the exposed-without-key fence', () => {
+describe('dsh-remote-cua settings: the exposed-without-key policy', () => {
+  it('checks the shape of a reachable bind without judging whether it may be served', () => {
+    // The exposure rule turns on whether a key is stored — a fact about the data
+    // directory, not about this document — so `normalizeSettings` answers only
+    // "is this document well formed". The fence lives in `lib/service.js`, which
+    // can read the key; `test/service.test.mjs` proves it explains the rule
+    // there. Pinning the refusal here is what made the panel unable to save a
+    // reachable bind beside a stored key.
+    for (const allowInsecureRemote of [false, true]) {
+      const settings = normalizeSettings({ host: '0.0.0.0', allowInsecureRemote }, { base: defaults() });
+      assert.equal(settings.host, '0.0.0.0');
+      assert.equal(settings.allowInsecureRemote, allowInsecureRemote);
+    }
+    for (const host of ['0.0.0.0', '::', '192.168.1.10', 'example.test']) {
+      assert.equal(normalized({ host }).host, host, `${host} is a well-formed host`);
+    }
+  });
+
   it('refuses a reachable address with no key, naming both escapes', () => {
-    const error = rejection(() => normalized({ host: '0.0.0.0' }), 'exposed-without-key', '0.0.0.0 with no key');
+    const error = rejection(
+      () => assertBindable(normalized({ host: '0.0.0.0' }), { keySet: false }),
+      'exposed-without-key',
+      '0.0.0.0 with no key',
+    );
     assert.match(error.message, /API key/u, 'the message must name the API key escape');
     assert.match(error.message, /allowInsecureRemote/u, 'the message must name the escape hatch');
-    for (const host of ['192.168.1.10', 'example.test']) {
-      rejection(() => normalized({ host }), 'exposed-without-key', `${host} with no key`);
+    // The panel interpolates the address it refused into its own sentence.
+    assert.deepEqual(error.params, { host: '0.0.0.0' });
+    for (const host of ['192.168.1.10', 'example.test', '::']) {
+      rejection(() => assertBindable(normalized({ host }), { keySet: false }), 'exposed-without-key', `${host} with no key`);
     }
   });
 
@@ -390,21 +418,26 @@ describe('dsh-remote-cua settings: the exposed-without-key fence', () => {
     const settings = normalized({ host: '0.0.0.0', allowInsecureRemote: true });
     assert.equal(settings.host, '0.0.0.0');
     assert.equal(settings.allowInsecureRemote, true);
+    assert.doesNotThrow(() => assertBindable(settings, { keySet: false }), 'the flag is the operator saying yes');
   });
 
-  it('never fences a loopback bind', () => {
-    for (const host of ['127.0.0.1', '127.5.6.7', '::1', 'localhost']) {
-      assert.equal(normalized({ host }).host, host);
-      assert.doesNotThrow(() => assertBindable(normalized({ host }), { keySet: false }));
+  it('never fences a loopback bind, whatever the key state', () => {
+    // `127.5.6.7` is still the loopback /8 and `[::1]` is the bracketed literal a
+    // person may type: both mean "this machine", so a key is never required.
+    for (const host of ['127.0.0.1', '127.5.6.7', '[::1]', '::ffff:127.0.0.1', 'localhost']) {
+      const settings = normalized({ host });
+      assert.equal(settings.host, host);
+      for (const keySet of [false, true]) {
+        assert.doesNotThrow(() => assertBindable(settings, { keySet }), `${host} is loopback, so keySet must not matter`);
+      }
     }
   });
 
   it('allows a reachable address when a key is stored', () => {
-    const settings = normalized({ host: '0.0.0.0', allowInsecureRemote: true });
-    assert.doesNotThrow(() => assertBindable(settings, { keySet: true }));
-    const fenced = { ...settings, allowInsecureRemote: false };
-    assert.doesNotThrow(() => assertBindable(fenced, { keySet: true }), 'a stored key is a valid escape');
-    assert.throws(() => assertBindable(fenced, { keySet: false }), { code: 'exposed-without-key' });
+    const exposed = normalized({ host: '192.168.1.10' });
+    assert.equal(exposed.allowInsecureRemote, false, 'the key is the only reason this bind is servable');
+    assert.doesNotThrow(() => assertBindable(exposed, { keySet: true }), 'a stored key is a valid escape');
+    rejection(() => assertBindable(exposed, { keySet: false }), 'exposed-without-key', 'the same document with no key');
   });
 
   it('knows which literals are loopback', () => {

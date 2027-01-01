@@ -608,7 +608,12 @@ await check('one locale namespace carries zh and en dictionaries with identical 
 	assert.equal(zhDictionary['key.title'], 'API Key', 'key title drifted');
 	assert.equal(zhDictionary['logs.title'], '网关日志', 'logs title drifted');
 	assert.equal(zhDictionary['logs.empty'], '暂无日志。', 'logs empty copy drifted');
-	assert.equal(zhDictionary['summary.label'], '远程 CUA', 'summary label drifted');
+	assert.equal(zhDictionary['status.serversOne'], '已挂载服务', 'the singular servers label drifted');
+	assert.equal(zhDictionary['status.serversMany'], '已挂载服务', 'the plural servers label drifted');
+	assert.equal(enDictionary['status.serversOne'], 'Mounted server', 'en must have a true singular');
+	assert.equal(enDictionary['status.serversMany'], 'Mounted servers', 'en must keep the plural');
+	assert.ok(!zhDictionary['status.servers'] && !enDictionary['status.servers'], 'the unnumbered servers label must be gone');
+	assert.ok(zhDictionary['clients.needsRunning'].length > 0, 'the stopped-gateway snippet reason must be translated');
 	assert.ok(zhDictionary['page.footerHint'].includes('Streamable HTTP'), 'footer hint must name the transport');
 	assert.equal(enDictionary['state.running'], 'Running', 'en running copy drifted');
 	assert.equal(enDictionary['action.start'], 'Start', 'en start copy drifted');
@@ -693,10 +698,10 @@ await check('__rcTest exposes the pure helpers the panel is built from', () => {
 	assert.equal(api.POLL_MS, 4000, 'the poll interval is frozen at 4 s');
 	assert.equal(api.ROW_ID, 'dsh-remote-cua', 'the Loader row id drifted');
 	assert.equal(api.PACKAGE_ID, packageName, 'the package id drifted');
-	for (const name of ['stateWord', 'stateOf', 'allowedActions', 'isLoopbackHost', 'exposureOf', 'addressOf', 'formatDuration', 'formatClock', 'gatewayLibLabel', 'argsToText', 'textToArgs', 'envToRows', 'rowsToEnv', 'invalidEnvKeys', 'numberOrRaw', 'formFromSettings', 'settingsPatchFromForm', 'snippetText', 'clientsOf', 'probeResultOf', 'logsOf', 'logsNewestFirst', 'errorMessage', 'formatClock', 'seedState']) {
+	for (const name of ['stateWord', 'stateOf', 'allowedActions', 'isLoopbackHost', 'exposureOf', 'addressOf', 'formatDuration', 'formatClock', 'gatewayLibLabel', 'argsToText', 'textToArgs', 'envToRows', 'rowsToEnv', 'invalidEnvKeys', 'numberOrRaw', 'formFromSettings', 'settingsPatchFromForm', 'snippetText', 'clientsOf', 'stateSignatureOf', 'clientsSignatureOf', 'prunedNotice', 'probeResultOf', 'logsOf', 'logsNewestFirst', 'errorMessage', 'formatClock', 'seedState']) {
 		assert.equal(typeof api[name], 'function', `__rcTest.${name} is not a function`);
 	}
-	for (const name of ['RemoteCuaConfigPage', 'RemoteCuaPage', 'SummaryLine', 'StatusCard', 'ActionBar', 'ProbeCard', 'ClientsCard', 'SettingsCard', 'EnvEditor', 'KeyCard', 'LogsCard', 'Section', 'Banner', 'Switch', 'SwitchRow', 'TextField', 'TextAreaField', 'SelectField', 'CopyButton', 'StatusDot']) {
+	for (const name of ['RemoteCuaConfigPage', 'RemoteCuaPage', 'StatusCard', 'ActionBar', 'ProbeCard', 'ClientsCard', 'SettingsCard', 'EnvEditor', 'KeyCard', 'LogsCard', 'Section', 'Banner', 'Switch', 'SwitchRow', 'TextField', 'TextAreaField', 'SelectField', 'CopyButton', 'StatusDot']) {
 		assert.equal(typeof api[name], 'function', `__rcTest.${name} is not a component`);
 	}
 });
@@ -895,37 +900,180 @@ function byTestId(elements, testId) {
 	return elements.find((element) => element.props['data-testid'] === testId);
 }
 
-await check('the summary renders one compact line with state, address and URL', () => {
+await check('the page is the only surface the row can show', () => {
 	const api = bundleOrFail().exports.__rcTest;
+	assert.equal(api.SummaryLine, undefined, 'the summary view must be gone: the row renders its locale description instead');
 	const entry = api.RemoteCuaConfigPage({ view: 'summary' });
-	assert.equal(entry.type, api.SummaryLine, 'the summary view must render the compact line, not the console');
-	assert.equal(api.RemoteCuaConfigPage({ view: 'page' }).type, api.RemoteCuaPage, 'the page view must render the console');
+	assert.equal(entry.type, api.RemoteCuaPage, 'every view the slot owner asks for must render the console');
+	assert.equal(api.RemoteCuaConfigPage({ view: 'page' }).type, api.RemoteCuaPage, 'the page view still renders the console');
 	const rendered = render('RemoteCuaConfigPage', RUNNING_STATE, { view: 'summary' });
-	assert.notEqual(rendered.text, '', 'the summary rendered nothing');
-	const text = JSON.stringify(rendered.tree) + rendered.text;
-	assert.ok(text.includes('远程 CUA'), 'the summary must name the plugin');
-	assert.ok(text.includes('运行中'), 'the summary must show the state word');
-	assert.ok(text.includes('127.0.0.1:8787'), 'the summary must show host:port');
-	assert.ok(text.includes('http://127.0.0.1:8787/cua-mcp/mcp'), 'the summary must show the URL once running');
-	assert.equal(rendered.elements[0]?.props['aria-live'], 'polite', 'the summary must announce state changes politely');
-	assert.ok(text.includes('数据目录') === false, 'the summary must stay to one line, not grow a status card');
+	assert.equal(byTestId(rendered.elements, 'rc-summary'), undefined, 'no collapsed line may render any more');
+	assert.ok(byTestId(rendered.elements, 'rc-status'), 'the status card is what answers "is it up?" now');
 });
 
-await check('the summary survives having no data yet', () => {
-	let rendered;
-	assert.doesNotThrow(() => {
-		rendered = render('SummaryLine', null);
-	}, 'the summary must render before the first poll answers');
-	const text = rendered.text;
-	assert.ok(text.includes('正在读取状态'), 'an empty summary must say it is reading');
-	assert.ok(!text.includes('undefined'), 'an empty summary must not print undefined');
+await check('a non-loopback bind is left to the Host to judge', () => {
+	const api = bundleOrFail().exports.__rcTest;
+	const publicBind = { ...RUNNING_STATE.settings, host: '0.0.0.0' };
+	const keyed = render('RemoteCuaPage', { ...RUNNING_STATE, settings: publicBind, gateway: { ...RUNNING_STATE.gateway, keySet: true } });
+	const save = byTestId(keyed.elements, 'rc-settings-save');
+	assert.equal(save?.props.disabled, false, 'Save must stay enabled for 0.0.0.0 when a key is set: only the Host may refuse');
+	const keyless = render('RemoteCuaPage', {
+		...RUNNING_STATE,
+		settings: publicBind,
+		gateway: { ...RUNNING_STATE.gateway, host: '0.0.0.0', keySet: false },
+	});
+	assert.equal(
+		byTestId(keyless.elements, 'rc-settings-save')?.props.disabled, false,
+		'Save must stay enabled for 0.0.0.0 without a key too: the page must never pre-block a bind the server accepts',
+	);
+	assert.ok(byTestId(keyless.elements, 'rc-exposure'), 'the keyless public bind must still warn that the endpoint is exposed');
+	const draft = api.formFromSettings(publicBind);
+	assert.equal(draft.host, '0.0.0.0', 'the form must carry the non-loopback host through unchanged');
+	assert.equal(api.settingsPatchFromForm(draft).host, '0.0.0.0', 'the patch must submit the non-loopback host, not rewrite it');
+});
+
+await check('a mutation result lands where the control is', () => {
+	const api = bundleOrFail().exports.__rcTest;
+	// 1. A message region takes focus, so a result scrolls itself into view.
+	const focused = api.Banner({ kind: 'error', text: 'x', focusable: true });
+	assert.equal(focused.props.tabIndex, -1, 'a focusable message must be programmatically focusable');
+	assert.equal(focused.props.role, 'alert', 'an error message must still interrupt');
+	assert.notEqual(focused.props.ref, undefined, 'focus needs a ref to the node');
+	const passive = api.Banner({ kind: 'ok', text: 'x' });
+	assert.equal(passive.props.tabIndex, undefined, 'an ordinary banner must stay out of the tab order');
+	const ok = api.Banner({ kind: 'ok', text: 'x', focusable: true });
+	assert.equal(ok.props.role, 'status', 'a success message is a polite status even when it takes focus');
+
+	// 2. A settings result renders inside the settings card, next to Save.
+	const rendered = render('SettingsCard', RUNNING_STATE, {
+		draft: api.formFromSettings(RUNNING_STATE.settings),
+		busy: '',
+		dirty: false,
+		restartRequired: true,
+		disabled: false,
+		notice: { kind: 'ok', message: '已经保存' },
+		onDismissNotice: () => {},
+		onChange: () => {},
+		onSave: () => {},
+		onLoadDefaults: () => {},
+		onRestart: () => {},
+	});
+	assert.ok(byTestId(rendered.elements, 'rc-settings'), 'the card itself must render');
+	const notice = byTestId(rendered.elements, 'rc-settings-notice');
+	assert.ok(notice, 'a settings result must render inside the settings card');
+	assert.equal(notice.props.tabIndex, -1, 'the settings result must focus itself into view');
+	assert.ok(rendered.text.includes('已经保存'), 'the settings result must be the message it was given');
+	assert.ok(
+		countOf(rendered.elements, (element) => element.props.className === 'rc-bannerDismiss') >= 1,
+		'a settings result must be dismissable like a page-level one',
+	);
+
+	// 3. It sits above the first field, and so does the restart notice.
+	const order = rendered.elements.map((element) => element.props.className);
+	const noticeAt = order.indexOf('rc-banner');
+	const gridAt = order.indexOf('rc-formGrid');
+	assert.ok(noticeAt >= 0 && gridAt > noticeAt, 'the result must precede the form grid, not trail it');
+	const restart = byTestId(rendered.elements, 'rc-restart-required');
+	assert.ok(restart, 'a pending restart must be announced inside the card');
+	const restartAt = rendered.elements.indexOf(restart);
+	assert.ok(restartAt < gridAt, 'the restart notice must sit above the first field, not after the last');
+	const headings = rendered.elements.filter((element) => element.type === 'h2').length;
+	assert.ok(headings >= 1, 'the card is an h2 section under the host page title');
+
+	// 4. Both message regions take focus, and a settings answer is printed once.
+	assert.ok(/testId: "rc-notice",[\s\S]{0,120}?focusable: true/u.test(source), 'the page-level result must be focusable too');
+	assert.ok(/testId: "rc-settings-notice",[\s\S]{0,120}?focusable: true/u.test(source), 'the settings result must be focusable');
+	const saveBlock = source.slice(source.indexOf('const saveSettings = () => {'), source.indexOf('const loadDefaults = () => {'));
+	assert.ok(saveBlock.includes('setSettingsNotice('), 'a settings answer must land in the settings card');
+	assert.equal(saveBlock.includes('setNotice('), false, 'a settings answer must not also render at page level');
+	const defaultsBlock = source.slice(source.indexOf('const loadDefaults = () => {'), source.indexOf('// The key routes answer'));
+	assert.ok(defaultsBlock.includes('setSettingsNotice('), 'a defaults answer must land in the settings card');
+	assert.equal(defaultsBlock.includes('setNotice('), false, 'a defaults answer must not also render at page level');
+});
+
+await check('client snippets need a running gateway and a matching signature', () => {
+	const api = bundleOrFail().exports.__rcTest;
+	const props = { busy: '', keySet: true, onLoad: () => {} };
+
+	const stopped = { text: [], elements: [] };
+	walkTree(api.ClientsCard({ ...props, running: false, clients: null }), stopped);
+	assert.ok(byTestId(stopped.elements, 'rc-clients-stopped'), 'a stopped gateway must say why there is no snippet');
+	assert.equal(byTestId(stopped.elements, 'rc-clients-load')?.props.disabled, true, 'generation must be refused while stopped');
+	assert.equal(stopped.elements.some((element) => element.props.className === 'rc-codeBlock'), false, 'no snippet may render while stopped');
+
+	const idle = { text: [], elements: [] };
+	walkTree(api.ClientsCard({ ...props, running: true, clients: null }), idle);
+	assert.equal(byTestId(idle.elements, 'rc-clients-load')?.props.disabled, false, 'a running gateway may generate snippets');
+
+	const ready = { text: [], elements: [] };
+	walkTree(api.ClientsCard({
+		...props,
+		running: true,
+		clients: { status: 'ready', signature: 'sig', list: [{ id: 'codex', label: 'Codex', language: 'toml', text: 'toml' }], error: null },
+	}), ready);
+	assert.ok(ready.elements.some((element) => element.props.className === 'rc-codeBlock'), 'a fresh list must render');
+	assert.ok(byTestId(ready.elements, 'rc-copy-client-codex'), 'a fresh list must offer Copy');
+
+	// The signature tracks every input a snippet is built from.
+	const base = api.clientsSignatureOf(RUNNING_STATE, 0);
+	assert.notEqual(base, '', 'a ready state must have a signature');
+	assert.equal(api.clientsSignatureOf(RUNNING_STATE, 0), base, 'the same state must sign the same way');
+	assert.notEqual(api.clientsSignatureOf(RUNNING_STATE, 1), base, 'a regenerated key must invalidate a snippet');
+	const moved = (patch) => api.clientsSignatureOf({ ...RUNNING_STATE, ...patch }, 0);
+	assert.notEqual(moved({ gateway: { ...RUNNING_STATE.gateway, url: 'http://127.0.0.1:9999/cua-mcp/mcp' } }), base, 'a moved endpoint must invalidate a snippet');
+	assert.notEqual(moved({ settings: { ...RUNNING_STATE.settings, serverName: 'other' } }), base, 'a renamed server must invalidate a snippet');
+	assert.notEqual(moved({ settings: { ...RUNNING_STATE.settings, host: '0.0.0.0' } }), base, 'a re-bound host must invalidate a snippet');
+	assert.notEqual(moved({ settings: { ...RUNNING_STATE.settings, port: 9000 } }), base, 'a different port must invalidate a snippet');
+	assert.notEqual(moved({ gateway: { ...RUNNING_STATE.gateway, keyHint: '…0000' } }), base, 'a changed key hint must invalidate a snippet');
+	assert.equal(api.clientsSignatureOf(null, 0), '', 'no data means no signature, so nothing can match it');
+
+	// A stale cache never renders: the page passes null unless the signatures agree.
+	const stale = render('RemoteCuaPage', RUNNING_STATE);
+	assert.equal(stale.elements.some((element) => element.props.className === 'rc-codeBlock'), false, 'nothing was generated, so nothing may render');
+});
+
+await check('a success message retires when its subject moves on', () => {
+	const api = bundleOrFail().exports.__rcTest;
+	const live = api.stateSignatureOf(RUNNING_STATE);
+	assert.notEqual(live, '', 'a ready state must have a signature');
+	assert.notEqual(live, api.stateSignatureOf({ ...RUNNING_STATE, gateway: { ...RUNNING_STATE.gateway, state: 'stopped' } }), 'the state word is part of the signature');
+	assert.notEqual(live, api.stateSignatureOf({ ...RUNNING_STATE, gateway: { ...RUNNING_STATE.gateway, url: 'http://127.0.0.1:9999/x' } }), 'the endpoint is part of the signature');
+	assert.equal(api.stateSignatureOf(null), '', 'no data means no signature');
+
+	const ok = { kind: 'ok', message: '网关已启动。', signature: live };
+	assert.equal(api.prunedNotice(ok, live), ok, 'a success message about the current state must survive');
+	assert.equal(api.prunedNotice(ok, 'stopped|'), null, 'a success message must not outlive the state it describes');
+	assert.equal(api.prunedNotice(null, live), null, 'no message stays no message');
+	const failure = { kind: 'error', message: '失败', signature: live };
+	assert.equal(api.prunedNotice(failure, 'stopped|'), failure, 'an error must stay until it is dismissed');
+	const settingsResult = { kind: 'ok', message: '已经保存' };
+	assert.equal(api.prunedNotice(settingsResult, 'stopped|'), settingsResult, 'a settings result lives in its own card and is never pruned behind it');
+});
+
+await check('the servers row counts what it lists', () => {
+	const one = render('RemoteCuaPage', { ...RUNNING_STATE, gateway: { ...RUNNING_STATE.gateway, servers: [{ name: 'cua-mcp', url: 'http://127.0.0.1:8787/cua-mcp' }] } });
+	assert.ok(one.text.includes('已挂载服务'), 'the mounted server row must render');
+	const many = render('RemoteCuaPage', { ...RUNNING_STATE, gateway: { ...RUNNING_STATE.gateway, servers: [{ name: 'a' }, { name: 'b' }] } });
+	assert.ok(many.text.includes('已挂载服务'), 'two mounted servers must render the plural label');
+	const api = bundleOrFail().exports.__rcTest;
+	const dictionary = plain(bundleOrFail().dictionaries.remoteCua.en);
+	assert.equal(dictionary['status.serversOne'], 'Mounted server', 'en needs a real singular');
+	assert.equal(dictionary['status.serversMany'], 'Mounted servers', 'en needs a real plural');
+	let singular = null;
+	const restore = api.setTestRuntime((key) => (typeof dictionary[key] === 'string' ? dictionary[key] : key));
+	try {
+		singular = render('RemoteCuaPage', { ...RUNNING_STATE, gateway: { ...RUNNING_STATE.gateway, servers: [{ name: 'cua-mcp' }] } });
+	} finally {
+		restore();
+	}
+	assert.ok(singular.text.includes('Mounted server'), 'one server must read as singular in English');
+	assert.ok(!singular.text.includes('Mounted servers'), 'one server must never read as "Mounted servers"');
 });
 
 await check('the page renders the whole console for a running gateway', () => {
 	const rendered = render('RemoteCuaPage', RUNNING_STATE);
 	const text = rendered.text + rendered.serialized;
 	for (const expected of [
-		'远程 Computer Use',
 		'网关状态',
 		'运行中',
 		'127.0.0.1:8787',
@@ -968,9 +1116,11 @@ await check('the page renders the whole console for a running gateway', () => {
 	assert.ok(logs, 'the log ring must render');
 	const logOrder = rendered.text.indexOf('spawn failed: ENOENT') < rendered.text.indexOf('gateway starting');
 	assert.equal(logOrder, true, 'logs must render newest first');
-	assert.equal(countOf(rendered.elements, (element) => element.type === 'h2'), 1, 'the console has exactly one h2 page title');
-	assert.ok(countOf(rendered.elements, (element) => element.type === 'h3') >= 6, 'every card must be an h3 section under the title');
 	assert.equal(countOf(rendered.elements, (element) => element.type === 'h1'), 0, 'the embedded page must not add a second h1 to the panel');
+	assert.ok(countOf(rendered.elements, (element) => element.type === 'h2') >= 6, 'every card must be an h2 section under the host title');
+	assert.equal(countOf(rendered.elements, (element) => element.type === 'h3'), 0, 'the page must not skip a heading level');
+	assert.equal(rendered.elements.some((element) => element.props.className === 'rc-head'), false, 'the page must not repeat the head the host already renders');
+	assert.ok(!rendered.text.includes('远程 Computer Use'), 'the page must not echo the plugin title the host prints above it');
 });
 
 await check('the page never renders the API key unless it was revealed', () => {
@@ -1055,17 +1205,17 @@ await check('the translator swap renders the English copy', () => {
 		for (const name of Object.keys(params)) out = out.split(`{${name}}`).join(String(params[name]));
 		return out;
 	});
+	let english;
 	try {
-		api.seedState(RUNNING_STATE);
-		const text = JSON.stringify(api.SummaryLine());
-		assert.ok(text.includes('Remote CUA'), 'the English summary must use the en dictionary');
-		assert.ok(text.includes('Running'), 'the English summary must translate the state word');
-		assert.ok(!text.includes('运行中'), 'the English summary must not fall back to zh');
+		english = render('RemoteCuaPage', RUNNING_STATE);
 	} finally {
 		restore();
 	}
-	api.seedState(RUNNING_STATE);
-	assert.ok(JSON.stringify(api.SummaryLine()).includes('运行中'), 'restoring the translator must bring the zh copy back');
+	assert.ok(english.text.includes('Gateway status'), 'the English page must use the en dictionary');
+	assert.ok(english.text.includes('Running'), 'the English page must translate the state word');
+	assert.ok(!english.text.includes('运行中'), 'the English page must not fall back to zh');
+	const chinese = render('RemoteCuaPage', RUNNING_STATE);
+	assert.ok(chinese.text.includes('网关状态'), 'restoring the translator must bring the zh copy back');
 });
 
 await check('the page renders a loading skeleton before the first answer', () => {
@@ -1087,7 +1237,8 @@ await check('the stylesheet covers the narrow layout', () => {
 	assert.ok(/@media \(max-width:560px\)/u.test(cssSource), 'the stylesheet must adapt below 560px');
 	assert.ok(/\.rc-pane\{[^}]*max-width:920px/u.test(cssSource), 'the console pane must cap its width');
 	assert.ok(/\.rc-formGrid\{[^}]*grid-template-columns:repeat\(auto-fit,minmax\(200px,1fr\)\)/u.test(cssSource), 'the form must reflow to one column');
-	assert.ok(/\.rc-summaryUrl\{[^}]*text-overflow:ellipsis/u.test(cssSource), 'the summary URL must clip instead of overflowing');
+	assert.ok(/\.rc-kvRow\{[^}]*min-height:28px/u.test(cssSource), 'status rows must share one height whether or not they carry a copy button');
+	assert.ok(/\.rc-kvRow\{[^}]*align-items:center/u.test(cssSource), 'the row value must stay centred against its label');
 	assert.ok(/\.rc-codeBlock\{[^}]*overflow-wrap:anywhere/u.test(cssSource), 'snippets must wrap rather than push the page wide');
 	assert.ok(/\.rc-logs\{[^}]*max-height:260px/u.test(cssSource), 'the log ring must scroll inside itself');
 });

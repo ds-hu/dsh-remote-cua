@@ -72,6 +72,11 @@ Rules:
 - `host` other than a loopback literal (`127.0.0.0/8`, `::1`, `localhost`) together
   with no API key is **refused at start** unless `allowInsecureRemote` is true.
   The refusal code is `exposed-without-key` and the message names both escapes.
+- The same refusal applies to `PUT /settings`: binding a reachable address is
+  refused unless a key is stored or `allowInsecureRemote` is true. The key state
+  is the one stored in the data directory, not a value in the patch, so the
+  order that works is *store the key, then bind the address* — and a remote bind
+  that was saved earlier is refused at start after the key is deleted.
 - `env` keys must match `/^[^=\0]+$/u`, values must not contain NUL.
 - `port` is an integer `1..65535` (0 allowed = pick a free port).
 - `sessionTimeout` is an integer `1000..86400000` (supergateway rejects `0`, so the floor is one second).
@@ -136,8 +141,11 @@ message until the next successful start or an explicit reset by `stop`.
 | GET | `/clients` | – | `{ ok, clients: [{ id, label, language, config }] }` |
 | DELETE | `/logs` | – | `{ ok }` |
 
-`warnings` is non-fatal advice about the *configured* settings, so it is present
-whether or not the gateway runs. The codes, all computed by `warningsFor()`:
+`warnings` is non-fatal advice, and it mixes two sources: the settings as
+configured (present whether or not the gateway runs, from `warningsFor()`) and
+the listener (only while `state === 'running'`). `snapshot.warnings` is a
+forward-compatible slot the supervisor may fill; the code below is appended by
+the service.
 
 | code | when |
 | --- | --- |
@@ -145,6 +153,7 @@ whether or not the gateway runs. The codes, all computed by `warningsFor()`:
 | `short-session-timeout` | `sessionTimeout < 60000`: the Computer Use process is recycled between client turns |
 | `stateless-sessions` | `stateful !== true`: `cua_run_code` loses its variables between calls |
 | `verbose-logs` | `logLevel === 'debug'`: every JSON-RPC message is recorded, program output included |
+| `port-reassigned` | while running: the listener bound a port other than the one it was asked for, so `port` reports what is bound. A save that only needs a restart is **not** this; it is `restartRequired` |
 
 Every failure answers `{ ok: false, code, error }` with a 4xx/5xx status.
 `code` is a stable machine token (`invalid-field`, `exposed-without-key`,

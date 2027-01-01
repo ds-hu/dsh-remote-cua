@@ -90,8 +90,9 @@ select the bundle. Finish in **Plugins** (enable the bundle), or add `@ds-hu/dsh
    answers with — the three `cua-mcp` tools when the profile is healthy. Copy the endpoint or one of
    the client snippets.
 
-While the page is closed, the row still shows a one-line summary: the state word, `host:port`, and
-the URL when the gateway is running.
+The gateway runs inside the Harness Host, so it keeps serving after this page, or this browser tab,
+is closed: the row's status card is a report of that server-side state, not a switch that only works
+while the GUI is open.
 
 ## Connecting clients
 
