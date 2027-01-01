@@ -576,6 +576,15 @@ export async function visualProof({ authUrl, artifactsDir, log = () => {} }) {
       // card after the save above: bring the page's own top back so the captures
       // show the whole console from the warning banner down.
       await page.locator('[data-testid="rc-page"]').first().evaluate((element) => {
+        // The pane is one of the shell's scroll containers, and `scrollIntoView`
+        // on a child can stop before the banners above it. Resetting the nearest
+        // scrollable ancestor is the exact "top of this page" the capture wants.
+        for (let node = element.parentElement; node !== null && node !== document.body; node = node.parentElement) {
+          if (node.scrollHeight > node.clientHeight + 1) {
+            node.scrollTop = 0;
+            return;
+          }
+        }
         element.scrollIntoView({ block: 'start', behavior: 'instant' });
       });
       await page.waitForTimeout(300);
