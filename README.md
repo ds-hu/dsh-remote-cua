@@ -48,7 +48,8 @@ configure, on the address you configure.
 
 ## Requirements
 
-- **DSH** `0.3.0-rc.4` or `0.4.0-rc.1` or newer — `engines.dsh: ^0.3.0-rc.4 || ^0.4.0-rc.1`.
+- **DSH** `0.4.0-rc.1` or newer in the 0.4 line — `engines.dsh: ^0.4.0-rc.1`. That is the release the
+  end-to-end proof runs against; an older 0.3 line is refused at install rather than half-working.
 - **Node.js** 20 or newer.
 - **A working `cua-mcp` profile on this machine.** Run `dsh --profile cua-mcp` once in a terminal
   and confirm it lists `cua_get_api_reference`, `cua_run_code` and `cua_reset`. The first start

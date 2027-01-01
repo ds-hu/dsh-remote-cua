@@ -41,7 +41,8 @@ MCP **stdio** 服务：提供 `cua_get_api_reference`、`cua_run_code`、`cua_re
 
 ## 环境要求
 
-- **DSH** `0.3.0-rc.4` 或 `0.4.0-rc.1` 及更新版本——`engines.dsh: ^0.3.0-rc.4 || ^0.4.0-rc.1`。
+- **DSH** `0.4.0-rc.1` 或 0.4 线内的更新版本——`engines.dsh: ^0.4.0-rc.1`。这就是端到端验证所跑的版本；
+  更旧的 0.3 线会在安装时被拒绝，而不是半可用地装上。
 - **Node.js** 20 或更新版本。
 - **本机有一个可用的 `cua-mcp` profile。** 先在终端跑一次 `dsh --profile cua-mcp`，确认它能列出
   `cua_get_api_reference`、`cua_run_code`、`cua_reset`。首次启动会按模板创建该 profile。
