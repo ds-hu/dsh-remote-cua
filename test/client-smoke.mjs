@@ -1132,6 +1132,33 @@ await check('the page never renders the API key unless it was revealed', () => {
 	assert.ok(text.includes('cua-secret-value'), 'an explicit reveal must show the key');
 });
 
+await check('generating a key sends a JSON body the Host can read', async () => {
+	// The regression this pins: pressing Generate sent `PUT /key` with neither a
+	// body nor a media type, and the Host refused it with 415 before it read a
+	// byte. Both sides were wrong, so the request itself is what gets asserted.
+	const loaded = bundleOrFail();
+	// Recorded calls are evidence other checks also read, so this one leaves the
+	// recorder exactly as it found it.
+	const before = loaded.fetchCalls.length;
+	const rendered = render('RemoteCuaPage', RUNNING_STATE);
+	const button = byTestId(rendered.elements, 'rc-key-generate');
+	assert.ok(button, 'the key card must offer its generate control');
+	assert.equal(typeof button.props.onClick, 'function', 'the generate control must be clickable');
+	button.props.onClick();
+	await flush();
+	const write = loaded.fetchCalls.find(
+		(entry, index) => index >= before && entry.init && entry.init.method === 'PUT' && entry.url.endsWith('/key'),
+	);
+	assert.ok(write, 'pressing generate must write the key route');
+	assert.equal(
+		write.init.headers['Content-Type'],
+		'application/json',
+		'a write with a body must declare its media type instead of relying on the Host',
+	);
+	assert.equal(write.init.body, '{}', 'generating a key must send an empty JSON object, not an absent body');
+	loaded.fetchCalls.length = before;
+});
+
 await check('the page surfaces errors, warnings and the insecure bind banner', () => {
 	const rendered = render('RemoteCuaPage', BROKEN_STATE);
 	const text = rendered.text + rendered.serialized;

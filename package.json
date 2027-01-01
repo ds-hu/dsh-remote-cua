@@ -1,6 +1,6 @@
 {
   "name": "@ds-hu/dsh-remote-cua",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Streamable HTTP gateway for the cua-mcp computer-use MCP server, managed from the DeepSeek Harness Web GUI: runs supergateway in the Host, starts and stops it, shows the endpoint and its logs, and hands out ready-to-paste client configuration.",
   "type": "module",
   "publishConfig": {

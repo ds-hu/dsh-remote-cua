@@ -321,6 +321,34 @@ describe('dsh-remote-cua /remote-cua/api routing', () => {
     assertFailure(answer, 400, 'invalid-field', ['params']);
   });
 
+  it('generates a key for a write that has no body at all', async () => {
+    // `fetch(url, { method: 'PUT' })` sends neither a body nor a media type, and
+    // that is exactly how the page asked for a fresh key. Demanding the header
+    // before reading the bytes answered 415 and left the button dead.
+    const { service, calls } = fakeService();
+    const answer = await call({ service, method: 'PUT', path: '/key' });
+    assert.equal(answer.status, 200, answer.raw);
+    assert.equal(answer.json.ok, true);
+    assert.equal(answer.json.value, 'fresh-key-value', 'the route must ask for a fresh key');
+    assert.deepEqual(calls.map((entry) => entry.name), ['key.set']);
+    assert.equal(calls[0].payload, undefined, 'no value means "make one", not an empty string');
+  });
+
+  it('still refuses a body whose media type is not JSON', async () => {
+    // An empty body is an empty document; bytes without the right label are a
+    // caller bug, and guessing at them is how a format silently drifts.
+    const { service, calls } = fakeService();
+    const answer = await call({
+      service,
+      method: 'PUT',
+      path: '/key',
+      raw: 'value=hand-typed',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    });
+    assertFailure(answer, 415, 'unsupported-media-type');
+    assert.deepEqual(calls, [], 'a refused body must not reach the service');
+  });
+
   it('clears the log ring', async () => {
     const { service, calls } = fakeService();
     const answer = await call({ service, method: 'DELETE', path: '/logs' });

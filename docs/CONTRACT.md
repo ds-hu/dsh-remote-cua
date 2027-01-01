@@ -141,6 +141,14 @@ message until the next successful start or an explicit reset by `stop`.
 | GET | `/clients` | – | `{ ok, clients: [{ id, label, language, config }] }` |
 | DELETE | `/logs` | – | `{ ok }` |
 
+An **empty body is an empty document**. A write that has nothing to send may
+send nothing, in which case the body reads as `{}` — that is how a browser
+encodes `fetch(url, { method: 'PUT' })`, and it is what "generate a key" relies
+on. A request that does carry bytes must declare `Content-Type:
+application/json` (otherwise `415 unsupported-media-type`) and they must parse
+to an object (`400 invalid-json` / `400 invalid-body`). The page sends `{}`
+explicitly rather than relying on this, so either side can be corrected alone.
+
 `warnings` is non-fatal advice, and it mixes two sources: the settings as
 configured (present whether or not the gateway runs, from `warningsFor()`) and
 the listener (only while `state === 'running'`). `snapshot.warnings` is a

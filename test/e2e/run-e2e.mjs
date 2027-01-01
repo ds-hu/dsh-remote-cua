@@ -163,7 +163,10 @@ try {
   assert.equal(configured.restartRequired, false, 'nothing was running, so nothing needs a restart');
   assertStopped(configured.state, 'after configuring');
 
-  const keyed = await api.put('/key', {});
+  // No body and no media type: that is exactly what the page sent when it asked
+  // for a fresh key, and 0.1.0 refused it with 415 before reading a byte. A
+  // browser encodes this request the same way, so the driver must too.
+  const keyed = await api.put('/key');
   assert.equal(keyed.keySet, true);
   assert.match(keyed.value, /^[0-9a-f]{64}$/u, 'a fresh key is 64 hex characters');
   assert.equal(keyed.keyHint, `…${keyed.value.slice(-4)}`);
