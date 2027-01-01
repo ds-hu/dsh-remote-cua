@@ -75,18 +75,42 @@ async function awaitVisible(page, locators, { label, timeoutMs = STEP_TIMEOUT_MS
 }
 
 /**
- * Acknowledge the first-run notices that cover the shell.
+ * The wording that leaves a modal, in the order this suite prefers it.
  *
- * A `DSH_HOME` that has never been opened has not acknowledged the preview
- * notice yet, so the shell seats a modal above everything else and its mask
- * swallows every pointer event: a later step then times out on a page that is
- * fully rendered but unreachable. Acknowledging it in the browser is what a
+ * A first-run dialog offers both an exit and a commitment — "Continue" for a
+ * notice, "Sign in" for the account dialog — and the wrong choice is not a small
+ * one: pressing the account dialog's primary button starts an OAuth flow whose
+ * "Waiting for sign in" modal then covers the shell for the rest of the run.
+ * Closing is what this suite wants in every case, so an exit always wins.
+ */
+const DISMISS_WORDS = [
+  /^(close|关闭|关闭对话框)$/iu,
+  /^(cancel|dismiss|later|not now|skip|maybe later|取消|稍后|以后再说|暂不|跳过)$/iu,
+  /^(continue|got it|ok|i understand|继续|知道了|我明白)$/iu,
+];
+
+/**
+ * A label that would start an account flow rather than leave a dialog.
+ *
+ * Only ever used as a last resort guard: a modal may have nothing else to press,
+ * and pressing this is worse than reporting a dialog nobody knows how to close.
+ */
+const COMMIT_WORDS = /(sign[ -]?in|sign[ -]?up|log[ -]?in|add api key|retry|sign in again|登录|注册|添加 API ?Key|重试)/iu;
+
+/**
+ * Acknowledge the first-run dialogs that cover the shell.
+ *
+ * A `DSH_HOME` that has never been opened has not acknowledged the preview notice
+ * and has no account, so the shell seats modals above everything else and their
+ * mask swallows every pointer event: a later step then times out on a page that
+ * is fully rendered but unreachable. Dismissing them in the browser is what a
  * person arriving at a new installation does, and it keeps this suite out of
- * another package's private storage, which is where the acknowledgement lives.
+ * another package's private storage, which is where those states live.
  *
- * The loop is deliberately generous on both ends: the welcome state arrives over
- * HTTP after the first paint, so a dialog can appear late, and more than one
- * notice may queue up. It stops once no dialog has been seen for `SETTLE_MS`.
+ * The loop is generous on both ends: the notice state and the account state
+ * arrive over HTTP after the first paint, so a dialog can appear late, and one
+ * dialog can hand over to the next. It stops once no dialog has been seen for
+ * `SETTLE_MS`.
  *
  * @param {any} page - the Playwright page.
  * @param {{ log?: (line: string) => void, timeoutMs?: number }} [options] - reporting and bound.
@@ -94,10 +118,8 @@ async function awaitVisible(page, locators, { label, timeoutMs = STEP_TIMEOUT_MS
  */
 async function dismissFirstRunDialogs(page, { log = () => {}, timeoutMs = STEP_TIMEOUT_MS } = {}) {
   const dismissed = [];
+  const attempted = new Set();
   const deadline = Date.now() + timeoutMs;
-  // The acknowledgement word of each supported dictionary; matching it picks the
-  // primary action when a modal also offers a secondary one.
-  const acknowledge = /^(continue|got it|ok|i understand|继续|知道了|我明白)$/iu;
   let clearSince = null;
   while (Date.now() < deadline) {
     const dialog = page.locator('[role="dialog"]:visible').first();
@@ -109,21 +131,41 @@ async function dismissFirstRunDialogs(page, { log = () => {}, timeoutMs = STEP_T
     }
     clearSince = null;
     const name = (await dialog.getAttribute('aria-label')) ?? 'dialog';
-    const buttons = dialog.locator('button:visible');
-    const count = await buttons.count();
-    if (count === 0) {
-      // The body of a notice can paint before its action row; give it a turn.
+    // `:visible:enabled` is read once and reused for the click, so the candidate
+    // list and the pressed button cannot disagree about which is which.
+    const buttons = dialog.locator('button:visible:enabled');
+    const labels = await buttons.evaluateAll((elements) =>
+      // A close control is an icon: its accessible name carries the label.
+      elements.map((button) => (button.getAttribute('aria-label') ?? button.textContent ?? button.getAttribute('title') ?? '').trim()),
+    );
+    if (labels.length === 0) {
+      // The body of a dialog can paint before its action row; give it a turn.
       await page.waitForTimeout(250);
       continue;
     }
-    let chosen = count - 1;
-    for (let index = 0; index < count; index += 1) {
-      const text = (await buttons.nth(index).innerText().catch(() => '')).trim();
-      if (acknowledge.test(text)) {
-        chosen = index;
-        break;
-      }
+    let chosen = -1;
+    for (const word of DISMISS_WORDS) {
+      chosen = labels.findIndex(({ label }) => word.test(label));
+      if (chosen >= 0) break;
     }
+    if (chosen < 0 && labels.every(({ label }) => !COMMIT_WORDS.test(label))) chosen = 0;
+    if (chosen < 0) {
+      // Nothing here is safe to press, so try the dismissal a modal keyboard
+      // handler offers before reporting the dialog nobody knew how to close.
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(500);
+      if ((await page.locator('[role="dialog"]:visible').count()) === 0) {
+        dismissed.push(name);
+        log(`dismissed the "${name}" dialog with Escape`);
+        continue;
+      }
+      throw new Error(`the "${name}" dialog offers no dismissal: ${labels.map((label) => JSON.stringify(label)).join(', ')}`);
+    }
+    const pressed = `${name}::${labels[chosen]}`;
+    if (attempted.has(pressed)) {
+      throw new Error(`pressing ${JSON.stringify(labels[chosen])} did not close the "${name}" dialog`);
+    }
+    attempted.add(pressed);
     await buttons.nth(chosen).click({ timeout: 10_000 });
     await page
       .locator('[role="dialog"]')
@@ -131,7 +173,7 @@ async function dismissFirstRunDialogs(page, { log = () => {}, timeoutMs = STEP_T
       .waitFor({ state: 'hidden', timeout: 15_000 })
       .catch(() => {});
     dismissed.push(name);
-    log(`dismissed the "${name}" dialog`);
+    log(`dismissed the "${name}" dialog with ${JSON.stringify(labels[chosen])}`);
   }
   return dismissed;
 }
