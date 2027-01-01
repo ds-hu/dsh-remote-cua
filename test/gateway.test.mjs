@@ -11,6 +11,9 @@
  */
 
 import assert from 'node:assert/strict';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, it } from 'node:test';
 
 import { createGateway, GatewayError, gatewayFlags } from '../lib/gateway.js';
@@ -151,25 +154,36 @@ describe('dsh-remote-cua gateway flags', () => {
     }
     // `configOf` resolves and validates a flags object exactly as a start would,
     // without listening: it is the only way to prove the shape is acceptable.
-    const flags = gatewayFlags(settingsWith({ env: { CUA_DEBUG: '1' } }), '/tmp/api-key.txt');
-    const config = await library.configOf(flags);
-    assert.deepEqual(Object.keys(config.mcpServers), ['cua-mcp']);
-    assert.equal(config.mcpServers['cua-mcp'].command, DEFAULTS.command);
-    assert.deepEqual(config.mcpServers['cua-mcp'].args, [...DEFAULTS.args]);
-    assert.equal(config.mcpServers['cua-mcp'].env.CUA_DEBUG, '1');
-    assert.equal(config.port, 8787);
-    assert.equal(config.host, '127.0.0.1');
-    assert.equal(config.apiKeyFile, '/tmp/api-key.txt');
+    //
+    // `apiKeyFile` is read while resolving, not while serving, so the file has to
+    // exist for the cross-check to reach the parts under test. That is also why
+    // `lib/service.js` passes the path only when a key is actually stored.
+    const keyDir = await mkdtemp(join(tmpdir(), 'remote-cua-flags-'));
+    try {
+      const apiKeyFile = join(keyDir, 'api-key.txt');
+      await writeFile(apiKeyFile, 'cross-check-key\n', 'utf8');
+      const flags = gatewayFlags(settingsWith({ env: { CUA_DEBUG: '1' } }), apiKeyFile);
+      const config = await library.configOf(flags);
+      assert.deepEqual(Object.keys(config.mcpServers), ['cua-mcp']);
+      assert.equal(config.mcpServers['cua-mcp'].command, DEFAULTS.command);
+      assert.deepEqual(config.mcpServers['cua-mcp'].args, [...DEFAULTS.args]);
+      assert.equal(config.mcpServers['cua-mcp'].env.CUA_DEBUG, '1');
+      assert.equal(config.port, 8787);
+      assert.equal(config.host, '127.0.0.1');
+      assert.equal(config.apiKeyFile, apiKeyFile);
 
-    // A server named `cua-mcp` is served at the library's default `/cua-mcp`,
-    // and a printed config leaves a default path out — which is how the endpoint
-    // URL becomes `/cua-mcp/mcp` whether or not this plugin sets `path`.
-    assert.equal(Object.hasOwn(config.mcpServers['cua-mcp'], 'path'), false);
+      // A server named `cua-mcp` is served at the library's default `/cua-mcp`,
+      // and a printed config leaves a default path out — which is how the endpoint
+      // URL becomes `/cua-mcp/mcp` whether or not this plugin sets `path`.
+      assert.equal(Object.hasOwn(config.mcpServers['cua-mcp'], 'path'), false);
 
-    // A path that is NOT the default must survive to the library unchanged, or
-    // the panel would show one URL and the gateway would serve another.
-    const moved = await library.configOf(gatewayFlags(settingsWith({ serverPath: 'elsewhere' }), undefined));
-    assert.equal(moved.mcpServers['cua-mcp'].path, '/elsewhere');
+      // A path that is NOT the default must survive to the library unchanged, or
+      // the panel would show one URL and the gateway would serve another.
+      const moved = await library.configOf(gatewayFlags(settingsWith({ serverPath: 'elsewhere' }), undefined));
+      assert.equal(moved.mcpServers['cua-mcp'].path, '/elsewhere');
+    } finally {
+      await rm(keyDir, { recursive: true, force: true });
+    }
   });
 });
 
