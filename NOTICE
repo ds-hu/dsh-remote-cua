@@ -1,0 +1,24 @@
+dsh-remote-cua
+Copyright (c) 2027 DSHU
+
+This product is MIT-licensed (see LICENSE).
+
+Runtime dependencies
+  The package depends on supergateway (MIT, Supercorp AI), which it imports
+  in-process to serve the stdio MCP server over Streamable HTTP. It depends on
+  nothing else at runtime. One peer dependency, @deepseek-ai/cordis, is
+  supplied by the DeepSeek Harness installation and is not bundled or
+  redistributed here.
+
+The exposed profile
+  The cua-mcp profile is a shipped DeepSeek Harness profile, not part of this
+  bundle: this plugin only runs `dsh --profile cua-mcp` as a child process and
+  does not copy, modify or redistribute it. The Harness and the cua-mcp
+  profile remain their authors' work.
+
+Original material
+  The icon (icon.svg) and the preview illustrations (docs/preview.svg and
+  docs/preview.zh.svg) are original artwork drawn for this project. The Host
+  half, the client modules, the zh/en dictionaries and this documentation were
+  written for this project. "DeepSeek" and "DeepSeek Harness" are names of the
+  host platform, not a claim of endorsement.

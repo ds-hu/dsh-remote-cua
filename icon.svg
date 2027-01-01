@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36" width="36" height="36" role="img" aria-label="Remote Computer Use gateway">
+  <title>Remote Computer Use gateway</title>
+  <!-- A stdio pipe and jack on the left, the HTTP transport bars on the right. -->
+  <rect x="3.9" y="15.1" width="6.4" height="5.8" rx="2.9" fill="#6E93D6"/>
+  <circle cx="13.4" cy="18" r="4.2" fill="none" stroke="#6E93D6" stroke-width="2.3"/>
+  <circle cx="13.4" cy="18" r="1.5" fill="#6E93D6"/>
+  <path d="M18.2 18h1.9" fill="none" stroke="#6E93D6" stroke-width="2.3" stroke-linecap="round"/>
+  <g fill="#3E9A70">
+    <rect x="20.6" y="10.4" width="11" height="3.6" rx="1.8"/>
+    <rect x="20.6" y="16.2" width="11" height="3.6" rx="1.8"/>
+    <rect x="20.6" y="22" width="11" height="3.6" rx="1.8"/>
+  </g>
+</svg>

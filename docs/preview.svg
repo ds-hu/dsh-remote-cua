@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360">
+  <!-- Own surface: the illustration keeps the same contrast in light and dark themes. -->
+  <rect x="0" y="0" width="640" height="360" fill="#222A38"/>
+
+  <!-- Browser frame around the management page -->
+  <rect x="32" y="30" width="576" height="300" rx="20" fill="#2B3547" stroke="#465570" stroke-width="1.5"/>
+  <path d="M52 72H588" stroke="#3D4A62" stroke-width="1.2"/>
+  <circle cx="54" cy="51" r="5" fill="#8294B1"/>
+  <circle cx="72" cy="51" r="5" fill="#6E809B"/>
+  <circle cx="90" cy="51" r="5" fill="#5D6E88"/>
+  <rect x="200" y="43" width="240" height="16" rx="8" fill="#37445B"/>
+  <rect x="210" y="48" width="6" height="6" rx="1" fill="#8FA3C0"/>
+  <rect x="224" y="47" width="120" height="8" rx="4" fill="#6E7F99"/>
+  <rect x="352" y="47" width="60" height="8" rx="4" fill="#55657D"/>
+  <circle cx="574" cy="47" r="1.7" fill="#6C7C97"/>
+  <circle cx="574" cy="51" r="1.7" fill="#6C7C97"/>
+  <circle cx="574" cy="55" r="1.7" fill="#6C7C97"/>
+
+  <!-- Page heading -->
+  <rect x="56" y="86" width="168" height="12" rx="6" fill="#C9D7E9"/>
+  <rect x="56" y="106" width="248" height="8" rx="4" fill="#66788F"/>
+
+  <!-- Status card: green running state, bound address, start/stop toggle -->
+  <rect x="56" y="126" width="528" height="56" rx="14" fill="#323E52" stroke="#46546C" stroke-width="1.2"/>
+  <circle cx="80" cy="154" r="12" fill="#45B27C" fill-opacity="0.16"/>
+  <circle cx="80" cy="154" r="6.5" fill="#45B27C"/>
+  <rect x="98" y="145" width="92" height="18" rx="9" fill="#3E9A70"/>
+  <rect x="204" y="150" width="96" height="8" rx="4" fill="#6E8099"/>
+  <rect x="512" y="142" width="56" height="24" rx="12" fill="#3E9A70"/>
+  <circle cx="551" cy="154" r="9" fill="#E8EFF8"/>
+
+  <!-- Endpoint field with a copy control -->
+  <rect x="56" y="192" width="528" height="44" rx="12" fill="#283244" stroke="#3C4A61" stroke-width="1.2"/>
+  <circle cx="78" cy="214" r="5.5" fill="none" stroke="#8AA0BE" stroke-width="1.8"/>
+  <circle cx="86" cy="214" r="5.5" fill="none" stroke="#8AA0BE" stroke-width="1.8"/>
+  <rect x="104" y="209" width="300" height="10" rx="5" fill="#C0D0E4"/>
+  <rect x="412" y="209" width="88" height="10" rx="5" fill="#7B8FA9"/>
+  <rect x="516" y="200" width="56" height="28" rx="9" fill="#3B4C65" stroke="#57698A" stroke-width="1"/>
+  <rect x="530" y="207" width="11" height="11" rx="2" fill="none" stroke="#CBD9EA" stroke-width="1.7"/>
+  <rect x="536" y="213" width="11" height="11" rx="2" fill="#3B4C65" stroke="#CBD9EA" stroke-width="1.7"/>
+
+  <!-- The bridge: stdio box, arrow, HTTP transport box -->
+  <rect x="56" y="248" width="176" height="64" rx="14" fill="#2E3A4E" stroke="#4A5A75" stroke-width="1.2"/>
+  <path d="M78 271l10 6-10 6" fill="none" stroke="#8FB0DD" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="98" y="268" width="62" height="6" rx="3" fill="#7C8FA9"/>
+  <rect x="98" y="280" width="88" height="6" rx="3" fill="#A9BBD2"/>
+
+  <path d="M254 280H382" fill="none" stroke="#6FA0E8" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M370 269l16 11-16 11" fill="none" stroke="#6FA0E8" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <rect x="408" y="248" width="176" height="64" rx="14" fill="#2E3A4E" stroke="#4A5A75" stroke-width="1.2"/>
+  <rect x="432" y="265.5" width="128" height="7" rx="3.5" fill="#4EBB8B"/>
+  <rect x="432" y="276.5" width="128" height="7" rx="3.5" fill="#4EBB8B"/>
+  <rect x="432" y="287.5" width="128" height="7" rx="3.5" fill="#4EBB8B"/>
+</svg>

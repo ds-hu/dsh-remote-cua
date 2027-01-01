@@ -1,0 +1,19 @@
+# The @ds-hu/dsh-remote-cua bundle patch.
+#
+# One row: the Host half. `name` must be this package's name so the Loader
+# resolves the row from the profile's node_modules; the browser half is
+# discovered from package.json's dsh.client declaration and served by the Web
+# shell.
+#
+# The row carries no `config` on purpose. Every runtime setting — the stdio
+# command, the listen address, the port, the API key — is edited from the
+# plugin's own page in the Plugins panel and stored under
+# `$DSH_HOME/remote-cua/`, so saving a setting never rewrites this user-owned
+# profile patch and never restarts the plugin under a live gateway.
+#
+# The `cua-mcp` profile this row exposes is a shipped DSH profile, not part of
+# this bundle: `dsh --profile cua-mcp` is the stdio command it supervises.
+
+- insert:
+    - id: dsh-remote-cua
+      name: '@ds-hu/dsh-remote-cua'

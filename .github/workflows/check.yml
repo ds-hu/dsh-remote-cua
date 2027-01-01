@@ -1,0 +1,45 @@
+name: check
+
+# The fast guard: the unit suites and the client bundle smoke test. The real
+# Harness, the real gateway and the browser proof live in `e2e.yml` because they
+# need a downloaded DSH and Chromium.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+# Every job in this repository only reads the checkout.
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: unit suites and client smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Install Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+
+      # `test/gateway.test.mjs` cross-checks `gatewayFlags` against the installed
+      # supergateway's own config reader. That check skips when the package is
+      # absent, so installing it here is what makes the check real rather than a
+      # silent pass; `npm ci` also proves the committed lockfile is consistent.
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Client bundle smoke test
+        run: npm run test:client

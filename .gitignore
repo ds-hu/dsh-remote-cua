@@ -1,0 +1,13 @@
+node_modules/
+*.tgz
+.DSH_HOME/
+
+# OS and editor noise
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.log
+.idea/
+.vscode/
+*.swp
+*~
