@@ -127,14 +127,24 @@ message until the next successful start or an explicit reset by `stop`.
 | POST | `/start` | – | state envelope |
 | POST | `/stop` | – | state envelope |
 | POST | `/restart` | – | state envelope |
-| POST | `/probe` | – | `{ ok, probe: { ok, latencyMs, tools, protocolVersion?, error? } }` |
+| POST | `/probe` | – | `{ ok, probe: { ok, latencyMs, tools, protocolVersion?, checkedAt, error? }, state }` |
 | PUT | `/settings` | partial settings | `{ ok, restartRequired, state }` |
 | GET | `/defaults` | – | `{ ok, defaults }` |
 | PUT | `/key` | `{ value? }` | `{ ok, keySet, keyHint, value? }` (no value: a fresh key) |
-| GET | `/key` | – | `{ ok, value, keyHint }` — explicit reveal |
+| GET | `/key` | – | `{ ok, keySet, keyHint, value? }` — explicit reveal, so `value` is present only for a stored key |
 | DELETE | `/key` | – | `{ ok, keySet: false }` |
 | GET | `/clients` | – | `{ ok, clients: [{ id, label, language, config }] }` |
 | DELETE | `/logs` | – | `{ ok }` |
+
+`warnings` is non-fatal advice about the *configured* settings, so it is present
+whether or not the gateway runs. The codes, all computed by `warningsFor()`:
+
+| code | when |
+| --- | --- |
+| `unexpected-command` | `args` do not name `--profile cua-mcp`, so the endpoint will serve whatever the command starts |
+| `short-session-timeout` | `sessionTimeout < 60000`: the Computer Use process is recycled between client turns |
+| `stateless-sessions` | `stateful !== true`: `cua_run_code` loses its variables between calls |
+| `verbose-logs` | `logLevel === 'debug'`: every JSON-RPC message is recorded, program output included |
 
 Every failure answers `{ ok: false, code, error }` with a 4xx/5xx status.
 `code` is a stable machine token (`invalid-field`, `exposed-without-key`,
