@@ -52,6 +52,21 @@ function slug(value) {
 }
 
 /**
+ * Whether a rendered sentence is one of the renderings a card can paint.
+ *
+ * The browser context asks for `en`, but every card sentence comes from the
+ * Harness's active language, so the known renderings are compared rather than one
+ * hard-coded string: a proof about behaviour must not fail on a translation.
+ * @param {string} text - what the element rendered.
+ * @param {string[]} known - every rendering that counts as correct.
+ * @returns {boolean} whether one of them appears.
+ */
+function rendersOneOf(text, known) {
+  const flat = text.replace(/\s+/gu, ' ').trim();
+  return known.some((sentence) => flat.includes(sentence));
+}
+
+/**
  * Return the first of several locator candidates that is visible.
  *
  * DSH's plugin manager is another package's UI: its structural hooks are real but
@@ -386,7 +401,7 @@ export async function visualProof({ authUrl, artifactsDir, log = () => {} }) {
       }
     });
 
-      await step('assert the management page rendered', async () => {
+    await step('assert the management page rendered', async () => {
       await page.locator('[data-testid="rc-status"]').first().waitFor({ state: 'visible', timeout: STEP_TIMEOUT_MS });
       const loadError = page.locator('[data-testid="rc-load-error"]');
       if ((await loadError.count()) > 0 && (await loadError.first().isVisible())) {
@@ -397,6 +412,33 @@ export async function visualProof({ authUrl, artifactsDir, log = () => {} }) {
       await page.locator('[data-testid="rc-loading"]').first().waitFor({ state: 'detached', timeout: STEP_TIMEOUT_MS }).catch(() => {});
       // The gateway was stopped before this step, so the page must say so.
       await page.locator('[data-testid="rc-state-word"][data-state="stopped"]').first().waitFor({ timeout: STEP_TIMEOUT_MS });
+    });
+
+    await step('refuse to build client snippets before the gateway runs', async () => {
+      // The defect this pins: snippets generated against a stopped gateway name
+      // `http://127.0.0.1:0/…`, which looks pasteable and cannot work. The card
+      // therefore offers no snippet, and says why it offers none.
+      const load = page.locator('[data-testid="rc-clients-load"]');
+      await load.first().waitFor({ state: 'visible', timeout: STEP_TIMEOUT_MS });
+      if (!(await load.first().isDisabled())) {
+        throw new Error('the snippet control is enabled while the gateway is stopped');
+      }
+
+      const why = page.locator('[data-testid="rc-clients-stopped"]');
+      await why.first().waitFor({ state: 'visible', timeout: STEP_TIMEOUT_MS });
+      const explanation = await why.first().innerText();
+      // `clients.needsRunning` as the two dictionaries render it.
+      if (!rendersOneOf(explanation, ['Generate this once the gateway is running.', '网关运行后才能生成配置。'])) {
+        throw new Error(`the Clients card does not say why it is empty: ${JSON.stringify(explanation.trim())}`);
+      }
+
+      // Each snippet carries its own hook, so the claim is about snippets rather
+      // than about whatever else the card may render in a `<pre>`.
+      const snippets = await page.locator('[data-testid^="rc-snippet-"]').allInnerTexts();
+      if (snippets.length > 0) {
+        throw new Error(`a snippet exists although the gateway is stopped: ${snippets[0].slice(0, 200)}`);
+      }
+      log('  the Clients card offers no snippet while stopped, and says why');
     });
 
     const endpointUrl = await step('press Start and wait for a running endpoint', async () => {
@@ -420,6 +462,45 @@ export async function visualProof({ authUrl, artifactsDir, log = () => {} }) {
     });
     log(`  the page shows ${endpointUrl}`);
 
+    const snippetCount = await step('name the live endpoint in the paste-ready configuration', async () => {
+      const card = page.locator('[data-testid="rc-clients"]').first();
+      const load = page.locator('[data-testid="rc-clients-load"]').first();
+      await load.waitFor({ state: 'visible', timeout: STEP_TIMEOUT_MS });
+      // Start's own request is what cleared `busy`; a poll gives the render a turn
+      // without treating a mid-flight disable as a defect.
+      const enabledBy = Date.now() + 15_000;
+      while (await load.isDisabled()) {
+        if (Date.now() > enabledBy) throw new Error('the snippet control stayed disabled after the gateway reported running');
+        await page.waitForTimeout(250);
+      }
+
+      // A running card may re-read on its own when the endpoint or the key moves;
+      // only press the control when the snippets are not already there, so either
+      // path proves the same fact.
+      const copies = page.locator('[data-testid^="rc-copy-client-"]');
+      if ((await copies.count()) === 0) await load.click();
+      await copies.first().waitFor({ state: 'visible', timeout: 20_000 });
+
+      const snippets = await card.locator('[data-testid^="rc-snippet-"]').allInnerTexts();
+      if (snippets.length === 0) throw new Error('the Clients card rendered no snippet although the gateway is running');
+      // Every snippet must name the endpoint the status card reports, not the
+      // settings' port and not the `:0` a stopped gateway would have produced.
+      const stale = snippets.filter((text) => !text.includes(endpointUrl));
+      if (stale.length > 0) {
+        throw new Error(`a snippet does not name the live endpoint ${endpointUrl}: ${stale[0].slice(0, 300)}`);
+      }
+      const zeroPort = snippets.filter((text) => text.includes(':0/'));
+      if (zeroPort.length > 0) throw new Error(`a snippet names a port that is not bound: ${zeroPort[0].slice(0, 300)}`);
+      // A key is stored, so each configuration carries the header that presents it:
+      // the snippet and the status card must agree about `keySet` too.
+      const headerless = snippets.filter((text) => !text.includes('Authorization'));
+      if (headerless.length > 0) {
+        throw new Error(`a snippet omits the API key header although one is stored: ${headerless[0].slice(0, 300)}`);
+      }
+      return snippets.length;
+    });
+    log(`  ${snippetCount} client configuration(s) name ${endpointUrl} and carry the API key header`);
+
     const screenshots = [];
     /**
      * Capture one screenshot.
@@ -432,6 +513,59 @@ export async function visualProof({ authUrl, artifactsDir, log = () => {} }) {
       screenshots.push(file);
       log(`  captured ${file}`);
     };
+
+    await step('answer a settings save beside the control that caused it', async () => {
+      const notice = page.locator('[data-testid="rc-settings-notice"]').first();
+      const limit = page.locator('#rc-log-limit');
+      const save = page.locator('[data-testid="rc-settings-save"]').first();
+
+      await limit.waitFor({ state: 'visible', timeout: STEP_TIMEOUT_MS });
+      const before = (await limit.inputValue()).trim();
+      // The log limit is the harmless field: it is not one of the settings a
+      // listener serves, so changing it can neither move the port nor ask for a
+      // restart, and the run ends with the same gateway it started.
+      const next = before === '150' ? '160' : '150';
+      await limit.fill(next);
+      if ((await page.locator('[data-testid="rc-settings-notice"]').count()) > 0) {
+        throw new Error('the card kept its previous message, so the save below would prove nothing');
+      }
+      await save.click();
+      await notice.waitFor({ state: 'visible', timeout: STEP_TIMEOUT_MS });
+
+      // The reported defect: the sentence was announced from outside the viewport,
+      // so the person who saved the form never saw the answer. Focus is what
+      // scrolls a banner into view, and this waits for the result rather than the
+      // mechanism — a smooth scroll can still be running on the first read.
+      const viewport = page.viewportSize() ?? { width: 1280, height: 900 };
+      const onScreenBy = Date.now() + 5_000;
+      let lastBox = null;
+      for (;;) {
+        const box = await notice.boundingBox();
+        const inside = box !== null && box.x >= -1 && box.y >= -1
+          && box.x + box.width <= viewport.width + 1 && box.y + box.height <= viewport.height + 1;
+        if (inside) break;
+        lastBox = box;
+        if (Date.now() > onScreenBy) {
+          throw new Error(
+            `the settings notice is not inside the ${viewport.width}x${viewport.height} viewport: `
+              + (lastBox === null ? 'it has no box' : JSON.stringify(lastBox)),
+          );
+        }
+        await page.waitForTimeout(100);
+      }
+
+      const text = await notice.innerText();
+      // `notice.settingsSaved` as the two dictionaries render it.
+      if (!rendersOneOf(text, ['Settings saved.', '设置已保存。'])) {
+        throw new Error(`the settings notice does not confirm the save: ${JSON.stringify(text.trim())}`);
+      }
+      // Same rule as the field itself: the log limit is not served by a listener,
+      // so the card must not claim a restart is needed to apply it.
+      if ((await page.locator('[data-testid="rc-restart-required"]').count()) > 0) {
+        throw new Error('changing the log limit asked for a restart, although no listener serves it');
+      }
+      log(`  saving log limit ${next} answered "${text.replace(/\s+/gu, ' ').trim()}" inside the viewport`);
+    });
 
     await step('capture the light theme', () => capture('remote-cua-light'));
 

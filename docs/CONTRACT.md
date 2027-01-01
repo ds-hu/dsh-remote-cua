@@ -187,12 +187,25 @@ only) that:
 4. polls `GET /remote-cua/api/state` every 4 s while the page is mounted, with an
    `AbortController` it aborts on unmount, and aborts every request on dispose.
 
-The page renders two views from the owner props `{ view, form }`:
+The page renders the management console from the owner props `{ view, form }`:
+a status card with the lifecycle actions and the endpoint, the warnings, the
+client snippets, the settings form, the probe result and the log list.
 
-- `view: 'summary'` → one line: state word + `host:port` + URL when running.
-- `view: 'page'` → the management console (status card, start/stop/restart,
-  endpoint with copy, warnings, client snippets, settings form, probe result,
-  log list).
+`view: 'summary'` is deliberately **not** implemented. The host renders it only
+where a row has no description (`description ?? renderSlot(...)` in the installed
+plugin manager), and a bundle must carry a locale `meta.description` for the
+Plugins list, so on DSH 0.4.0-rc.1 that branch is unreachable: promising a
+one-line row summary would promise an interface the host cannot show. The status
+card answers "is it up?" instead.
+
+Two behaviours the page owes the person, because a save is not self-evident:
+
+- a settings outcome is reported **inside the settings card**, next to the
+  control that produced it, and never only in a page-level banner above every
+  card;
+- a client snippet is offered only while the gateway runs, and is discarded when
+  the endpoint URL, the key or the settings that shape the URL change, so a
+  copied configuration always names the endpoint that is live.
 
 Styling uses only `--dsw-alias-*` tokens; visible text goes through the locale
 service. No Harness Client package is imported.
