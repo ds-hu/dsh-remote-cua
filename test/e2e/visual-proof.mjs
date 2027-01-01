@@ -40,6 +40,9 @@ const STEP_TIMEOUT_MS = 30_000;
 /** Pressing Start can take a moment: the page polls every 4 s. */
 const RUNNING_TIMEOUT_MS = 90_000;
 
+/** How long the shell must stay free of modals before the proof moves on. */
+const SETTLE_MS = 1_500;
+
 /**
  * @param {string} value - raw text.
  * @returns {string} a filename-safe fragment.
@@ -69,6 +72,68 @@ async function awaitVisible(page, locators, { label, timeoutMs = STEP_TIMEOUT_MS
     if (Date.now() > deadline) throw new Error(`no visible candidate for ${label} (tried ${locators.length})`);
     await page.waitForTimeout(250);
   }
+}
+
+/**
+ * Acknowledge the first-run notices that cover the shell.
+ *
+ * A `DSH_HOME` that has never been opened has not acknowledged the preview
+ * notice yet, so the shell seats a modal above everything else and its mask
+ * swallows every pointer event: a later step then times out on a page that is
+ * fully rendered but unreachable. Acknowledging it in the browser is what a
+ * person arriving at a new installation does, and it keeps this suite out of
+ * another package's private storage, which is where the acknowledgement lives.
+ *
+ * The loop is deliberately generous on both ends: the welcome state arrives over
+ * HTTP after the first paint, so a dialog can appear late, and more than one
+ * notice may queue up. It stops once no dialog has been seen for `SETTLE_MS`.
+ *
+ * @param {any} page - the Playwright page.
+ * @param {{ log?: (line: string) => void, timeoutMs?: number }} [options] - reporting and bound.
+ * @returns {Promise<string[]>} the accessible names of the dialogs dismissed, in order.
+ */
+async function dismissFirstRunDialogs(page, { log = () => {}, timeoutMs = STEP_TIMEOUT_MS } = {}) {
+  const dismissed = [];
+  const deadline = Date.now() + timeoutMs;
+  // The acknowledgement word of each supported dictionary; matching it picks the
+  // primary action when a modal also offers a secondary one.
+  const acknowledge = /^(continue|got it|ok|i understand|继续|知道了|我明白)$/iu;
+  let clearSince = null;
+  while (Date.now() < deadline) {
+    const dialog = page.locator('[role="dialog"]:visible').first();
+    if ((await dialog.count()) === 0) {
+      clearSince ??= Date.now();
+      if (Date.now() - clearSince >= SETTLE_MS) return dismissed;
+      await page.waitForTimeout(200);
+      continue;
+    }
+    clearSince = null;
+    const name = (await dialog.getAttribute('aria-label')) ?? 'dialog';
+    const buttons = dialog.locator('button:visible');
+    const count = await buttons.count();
+    if (count === 0) {
+      // The body of a notice can paint before its action row; give it a turn.
+      await page.waitForTimeout(250);
+      continue;
+    }
+    let chosen = count - 1;
+    for (let index = 0; index < count; index += 1) {
+      const text = (await buttons.nth(index).innerText().catch(() => '')).trim();
+      if (acknowledge.test(text)) {
+        chosen = index;
+        break;
+      }
+    }
+    await buttons.nth(chosen).click({ timeout: 10_000 });
+    await page
+      .locator('[role="dialog"]')
+      .first()
+      .waitFor({ state: 'hidden', timeout: 15_000 })
+      .catch(() => {});
+    dismissed.push(name);
+    log(`dismissed the "${name}" dialog`);
+  }
+  return dismissed;
 }
 
 /**
@@ -155,6 +220,15 @@ export async function visualProof({ authUrl, artifactsDir, log = () => {} }) {
         if (Date.now() > booted) throw new Error('the Web shell never rendered its sidebar');
         await page.waitForTimeout(250);
       }
+    });
+
+    await step('dismiss the first-run notice', async () => {
+      const dismissed = await dismissFirstRunDialogs(page, { log });
+      if (dismissed.length === 0) log('no first-run dialog was shown');
+      // A modal left open is the one failure worth naming here: every later step
+      // would report a timeout on a control whose click the mask intercepted.
+      const blocking = await page.locator('[role="dialog"]:visible').count();
+      if (blocking > 0) throw new Error('a modal is still open, so its mask would intercept every click');
     });
 
     await step('open the Plugins panel', async () => {
