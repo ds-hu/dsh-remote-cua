@@ -158,7 +158,7 @@ in this bundle's `cordis.patch.yml` deliberately carries no configuration.
 | `command` | this Harness's `node` | Program that runs the stdio MCP server. |
 | `args` | `<dsh>/lib/bin.js --profile cua-mcp` | Arguments for that program. |
 | `cwd` | empty | Working directory for the stdio server; empty inherits the Host's. |
-| `env` | `{}` | Extra environment for the stdio server, for example `DSH_HOME`, `DSH_CUA_CONSENT` or `DSH_CUA_WORKSPACE`. Entries with an empty value are dropped. |
+| `env` | `{}` | Extra environment for the stdio server, for example `DSH_HOME` or `DSH_CUA_WORKSPACE`. Entries with an empty value are dropped. A `DSH_CUA_CONSENT` entry here overrides `cuaConsent`. |
 | `host` | `127.0.0.1` | Listen address. Loopback by default. |
 | `port` | `8787` | Listen port; `0` picks a free port, and the page reports the port that was bound. |
 | `serverPath` | `cua-mcp` | Path segment the gateway serves under; empty uses the library default. |
@@ -167,6 +167,7 @@ in this bundle's `cordis.patch.yml` deliberately carries no configuration.
 | `healthEndpoint` | `/healthz` | Health route the gateway answers on. |
 | `logLevel` | `info` | `debug`, `info` or `none`; `none` makes supergateway discard every line, so the log panel stays empty. |
 | `logLimit` | `200` | Log lines kept (1–2000). |
+| `cuaConsent` | `allow` | How the served `cua-mcp` profile answers requests for application access and system mouse/keyboard control, sent as `DSH_CUA_CONSENT`: `allow` approves them for the connection; `elicit` asks the MCP client to show an approval form and refuses when the client cannot. The default is `allow` because remote MCP clients — DeepSeek Harness's own included — cannot display that form; the bind address and API key are the access control. |
 | `autostart` | `false` | Start the gateway as soon as the plugin activates. |
 | `allowInsecureRemote` | `false` | Allow a non-loopback bind without an API key. Refused by default; leave it off. |
 
@@ -206,6 +207,7 @@ last four characters unless you ask to reveal it, and the model-facing tool neve
 | The gateway runs but the log panel stays empty | `logLevel` is `none`, so supergateway discards every line. Set it back to `info` (or `debug`) to see output. |
 | Clients get `401` | No key on the client, or a different key than the Host holds. Copy the page's snippet again — it carries the current key. |
 | A client connects but the tools are missing | The `cua-mcp` profile started without a CUA provider for this platform (see Requirements). `cua_get_api_reference` and `cua_reset` answer with an error naming the missing provider; `cua_run_code` is `unknown tool`. |
+| `cua.getApp` and every window or input call fails with "The connected MCP client does not support form elicitation" | `cuaConsent` is `elicit`, and the MCP client cannot display an approval form. Set **Computer Use consent** to **Allow automatically** (the default) and restart the gateway, or connect a client that supports form elicitation. `cua.listApps` and `cua.getCapabilities` keep working either way, which is why only the first application operation fails. |
 | `cua_run_code` lost the previous call's variables | `stateful` is off, or the client opens a new session per request. Turn `stateful` on and keep one session; `cua_reset` is what discards the environment on purpose. |
 | Another machine cannot connect | `host` is still `127.0.0.1`. Bind an address that machine can reach — and set an API key first. |
 
@@ -235,10 +237,13 @@ last four characters unless you ask to reveal it, and the model-facing tool neve
   home, and they stay there until you delete them.
 - **No TLS termination**, and the transport is plain HTTP even when a key is set.
 - **The gateway runs only while the plugin is enabled and started.** Disabling the bundle stops it.
-- **The `cua-mcp` consent mode still applies.** In the default `elicit` mode, approval requests for
-  application access and for system mouse and keyboard control are forwarded to the MCP client as
-  forms; a client that supports neither forms nor URL elicitation gets an error before input, and
-  unattended clients need `DSH_CUA_CONSENT=allow` in the `env` field.
+- **The gateway answers Computer Use consent for its client.** `cuaConsent` (default `allow`) is
+  passed to the served profile as `DSH_CUA_CONSENT`: application access and system mouse and keyboard
+  control are approved for the connection, without a per-action prompt. The MCP clients this gateway
+  serves — DeepSeek Harness's own included — cannot display the approval form that `elicit` sends,
+  and a client that cannot is refused every application and input request. The endpoint's bind
+  address and API key are the access control; choose `elicit` only with a client that supports form
+  elicitation.
 - **The OS still has the last word.** macOS needs Accessibility and Screen Recording for the
   helper; a locked desktop makes application operations fail with `SESSION_LOCKED`.
 

@@ -91,21 +91,37 @@ describe('dsh-remote-cua gateway flags', () => {
     assert.equal(`http://${config.host}:${config.port}/${path}/mcp`, 'http://127.0.0.1:8787/cua-mcp/mcp');
   });
 
-  it('omits an empty environment and an inherited working directory', () => {
+  it('hands the consent mode to the served process as DSH_CUA_CONSENT', () => {
+    // The default is `allow`: a client that cannot display an approval form —
+    // DeepSeek Harness's own MCP client among them — is refused every
+    // application and input request while the served profile asks for one.
+    const byDefault = gatewayFlags(settingsWith({ env: {} }), undefined);
+    assert.deepEqual(byDefault.config.mcpServers['cua-mcp'].env, { DSH_CUA_CONSENT: 'allow' });
+
+    const asking = gatewayFlags(settingsWith({ env: {}, cuaConsent: 'elicit' }), undefined);
+    assert.deepEqual(asking.config.mcpServers['cua-mcp'].env, { DSH_CUA_CONSENT: 'elicit' });
+
+    // An explicit environment entry is the person's own word and wins; the
+    // service warns about the disagreement rather than guessing.
+    const explicit = gatewayFlags(settingsWith({ env: { DSH_CUA_CONSENT: 'elicit' }, cuaConsent: 'allow' }), undefined);
+    assert.deepEqual(explicit.config.mcpServers['cua-mcp'].env, { DSH_CUA_CONSENT: 'elicit' });
+  });
+
+  it('omits an inherited working directory and drops empty env entries', () => {
     const { config } = gatewayFlags(settingsWith({ env: {}, cwd: '' }), undefined);
     const server = config.mcpServers['cua-mcp'];
-    // An empty `env: {}` is not the same as "no env" to a reader of the flags,
-    // and an empty `cwd` would be passed to spawn as a directory that does not
-    // exist: both must be absent, not empty.
-    assert.equal(Object.hasOwn(server, 'env'), false);
+    // An empty `cwd` would be passed to spawn as a directory that does not
+    // exist, so it must be absent rather than empty.
     assert.equal(Object.hasOwn(server, 'cwd'), false);
+    const withValues = gatewayFlags(settingsWith({ env: { CUA_DEBUG: '1', CLEARED: '' } }), undefined);
+    assert.deepEqual(withValues.config.mcpServers['cua-mcp'].env, { CUA_DEBUG: '1', DSH_CUA_CONSENT: 'allow' });
   });
 
   it('carries an environment and a working directory when they are set', () => {
     const settings = settingsWith({ env: { CUA_DEBUG: '1', CLEARED: '' }, cwd: '/tmp/work' });
     const { config } = gatewayFlags(settings, undefined);
     const server = config.mcpServers['cua-mcp'];
-    assert.deepEqual(server.env, { CUA_DEBUG: '1' });
+    assert.equal(server.env.CUA_DEBUG, '1');
     assert.equal(server.cwd, '/tmp/work');
   });
 

@@ -141,7 +141,7 @@ Key 由页面填好；没有设置 Key 时不会出现 `headers`。
 | `command` | 本 Harness 的 `node` | 运行 stdio MCP 服务的程序。 |
 | `args` | `<dsh>/lib/bin.js --profile cua-mcp` | 传给该程序的参数。 |
 | `cwd` | 空 | stdio 服务的工作目录；留空则继承 Host 的工作目录。 |
-| `env` | `{}` | 给 stdio 服务的额外环境变量，例如 `DSH_HOME`、`DSH_CUA_CONSENT`、`DSH_CUA_WORKSPACE`。值为空的项会被丢弃。 |
+| `env` | `{}` | 给 stdio 服务的额外环境变量，例如 `DSH_HOME`、`DSH_CUA_WORKSPACE`。值为空的项会被丢弃；在这里写 `DSH_CUA_CONSENT` 会覆盖 `cuaConsent`。 |
 | `host` | `127.0.0.1` | 监听地址，默认只监听回环。 |
 | `port` | `8787` | 监听端口；`0` 表示自动挑一个空闲端口，页面会显示实际绑定的端口。 |
 | `serverPath` | `cua-mcp` | 网关提供服务的路径段；留空使用库的默认值。 |
@@ -150,6 +150,7 @@ Key 由页面填好；没有设置 Key 时不会出现 `headers`。
 | `healthEndpoint` | `/healthz` | 网关应答的健康检查路径。 |
 | `logLevel` | `info` | `debug`、`info` 或 `none`；设为 `none` 时 supergateway 会丢弃每一行，页面上的日志面板会一直是空的。 |
 | `logLimit` | `200` | 保留的日志行数（1–2000）。 |
+| `cuaConsent` | `allow` | 网关启动的 `cua-mcp` 进程如何回应应用访问与系统键鼠控制请求，作为 `DSH_CUA_CONSENT` 传给子进程：`allow` 为本连接自动批准；`elicit` 向 MCP 客户端索取表单确认，客户端无法显示表单时就拒绝。默认 `allow`，因为远程 MCP 客户端（包括 DeepSeek Harness 自己的）都无法显示该表单；访问控制由监听地址与 API Key 承担。 |
 | `autostart` | `false` | 插件激活时立即启动网关。 |
 | `allowInsecureRemote` | `false` | 允许在没有 API Key 时绑定非回环地址。默认拒绝，建议保持关闭。 |
 
@@ -185,6 +186,7 @@ API Key 在页面上有独立控件：生成新的、粘贴自己的、按需显
 | 网关在运行，但日志面板一直是空的 | `logLevel` 被设成了 `none`，supergateway 会丢弃每一行输出。改回 `info`（或 `debug`）才能看到日志。 |
 | 客户端拿到 `401` | 客户端没带 Key，或 Key 与 Host 里的不一致。重新复制页面上的片段——它带的是当前 Key。 |
 | 客户端连上了但没有工具 | `cua-mcp` profile 在本平台以「没有 provider」的状态启动（见「环境要求」）。`cua_get_api_reference` 与 `cua_reset` 会返回标明缺少 provider 的错误，`cua_run_code` 是 `unknown tool`。 |
+| `cua.getApp` 以及窗口、截图、输入操作报「The connected MCP client does not support form elicitation」 | `cuaConsent` 被设成了 `elicit`，而当前 MCP 客户端无法显示授权表单。把「计算机使用授权」改回「自动允许」（默认值）并重启网关，或换用支持表单确认的客户端。`cua.listApps`、`cua.getCapabilities` 两种模式下都正常，所以现象总是从第一次操作应用才开始失败。 |
 | `cua_run_code` 丢了上次调用的变量 | `stateful` 被关掉了，或者客户端每个请求都开新会话。打开 `stateful` 并保持同一个会话；要主动丢弃环境请用 `cua_reset`。 |
 | 另一台机器连不上 | `host` 还是 `127.0.0.1`。改成那台机器能访问的地址——并且先设好 API Key。 |
 
@@ -209,9 +211,11 @@ API Key 在页面上有独立控件：生成新的、粘贴自己的、按需显
   你手动删除。
 - **不做 TLS 终止**；即使设了 Key，传输仍是明文 HTTP。
 - **网关只在插件启用且已启动期间运行。** 禁用 bundle 就会停止。
-- **`cua-mcp` 的同意模式照旧生效。** 默认 `elicit` 模式会把「访问应用」与「系统鼠标键盘控制」的
-  授权请求作为表单转发给 MCP 客户端；既不支持表单也不支持 URL elicitation 的客户端会在输入前
-  收到错误，无人值守的客户端需要在 `env` 里设置 `DSH_CUA_CONSENT=allow`。
+- **网关替客户端回答「计算机使用」授权。** `cuaConsent`（默认 `allow`）会作为 `DSH_CUA_CONSENT`
+  传给受服务的 profile：应用访问与系统键鼠控制对本连接自动批准，不再逐次询问。本网关面向的 MCP
+  客户端（包括 DeepSeek Harness 自己的）无法显示 `elicit` 发出的授权表单，而客户端一旦不能显示，
+  所有应用与输入请求都会被拒绝。访问控制由监听地址与 API Key 承担；只有确知客户端支持表单确认时
+  才选 `elicit`。
 - **最终仍由操作系统决定。** macOS 需要给 helper 授予辅助功能与屏幕录制；桌面锁屏时应用操作
   会以 `SESSION_LOCKED` 失败。
 

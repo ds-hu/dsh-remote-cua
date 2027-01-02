@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Remote Computer Use gateway",
-    "description": "Serves the cua-mcp Computer Use MCP server of this Harness as a Streamable HTTP endpoint by running supergateway inside the Host, for remote MCP clients that cannot launch a stdio command. Open Plugins, find this bundle's row and use its configuration control to open the management page: start, stop and restart the gateway, copy the endpoint URL and ready-to-paste client configurations, test the connection, change the command and listen address, and read the log. Binding a non-loopback address exposes remote control of this computer; the gateway refuses such a bind without an API key. The gateway runs only while the plugin is enabled.",
+    "description": "Serves the cua-mcp Computer Use MCP server of this Harness as a Streamable HTTP endpoint by running supergateway inside the Host, for remote MCP clients that cannot launch a stdio command. Open Plugins, find this bundle's row and use its configuration control to open the management page: start, stop and restart the gateway, copy the endpoint URL and ready-to-paste client configurations, test the connection, change the command and listen address, and read the log. It approves Computer Use consent for its client, because MCP clients such as this Harness's own cannot display approval forms. Binding a non-loopback address exposes remote control of this computer; the gateway refuses such a bind without an API key. The gateway runs only while the plugin is enabled.",
     "detail": "docs/DETAIL.md"
   }
 }

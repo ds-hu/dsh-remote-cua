@@ -62,6 +62,7 @@ bootstrap defaults only; it is never rewritten by the plugin.
   healthEndpoint: '/healthz',
   logLevel: 'info',           // 'debug' | 'info' | 'none'
   logLimit: 200,
+  cuaConsent: 'allow',        // 'allow' | 'elicit', sent to the child as DSH_CUA_CONSENT
   autostart: false,
   allowInsecureRemote: false
 }
@@ -81,6 +82,17 @@ Rules:
 - `port` is an integer `1..65535` (0 allowed = pick a free port).
 - `sessionTimeout` is an integer `1000..86400000` (supergateway rejects `0`, so the floor is one second).
 - `logLimit` is an integer `1..2000`.
+- `cuaConsent` is `'allow'` or `'elicit'`. It is passed to the stdio server as
+  `DSH_CUA_CONSENT`, which the served `cua-mcp` profile reads for application and
+  system-input approval: `allow` approves them for the connection, `elicit` sends
+  a form request to the MCP client and refuses when the client cannot display
+  one. It defaults to `allow` because the remote clients this gateway exists for
+  initialize with no form-elicitation capability — DeepSeek Harness's own MCP
+  client among them — and an endpoint whose every useful call is refused is not
+  a working endpoint. Access control is the bind address and the API key.
+- `env.DSH_CUA_CONSENT`, when present, overrides `cuaConsent` for the served
+  process (the explicit entry is the operator's own word); `warningsFor()` reports
+  the disagreement with `consent-overridden`.
 - Unknown keys are dropped, never stored.
 
 ## Gateway states
@@ -161,6 +173,8 @@ the service.
 | `short-session-timeout` | `sessionTimeout < 60000`: the Computer Use process is recycled between client turns |
 | `stateless-sessions` | `stateful !== true`: `cua_run_code` loses its variables between calls |
 | `verbose-logs` | `logLevel === 'debug'`: every JSON-RPC message is recorded, program output included |
+| `consent-needs-forms` | `cuaConsent === 'elicit'`: the client is asked to display an approval form, so clients that cannot (DeepSeek Harness's own MCP client included) have every application and system-input request refused |
+| `consent-overridden` | `env.DSH_CUA_CONSENT` exists and disagrees with `cuaConsent`: the explicit environment entry wins |
 | `port-reassigned` | while running: the listener bound a port other than the one it was asked for, so `port` reports what is bound. A save that only needs a restart is **not** this; it is `restartRequired` |
 
 Every failure answers `{ ok: false, code, error }` with a 4xx/5xx status.

@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "远程计算机使用网关",
-    "description": "在 Harness Host 内运行 supergateway，把本机的 cua-mcp「计算机使用」MCP 服务以 Streamable HTTP 端点提供出去，供无法启动 stdio 命令的远程 MCP 客户端连接。打开「插件」页，在本 bundle 所在行点该行的配置控件即可打开管理页：启动、停止、重启网关，复制端点地址与可直接粘贴的客户端配置，测试连接，修改启动命令与监听地址，查看日志。绑定非回环地址意味着把本机的远程控制暴露出去，未设置 API Key 时插件会拒绝这种绑定。网关只在插件启用期间运行。",
+    "description": "在 Harness Host 内运行 supergateway，把本机的 cua-mcp「计算机使用」MCP 服务以 Streamable HTTP 端点提供出去，供无法启动 stdio 命令的远程 MCP 客户端连接。打开「插件」页，在本 bundle 所在行点该行的配置控件即可打开管理页：启动、停止、重启网关，复制端点地址与可直接粘贴的客户端配置，测试连接，修改启动命令与监听地址，查看日志。网关会替客户端批准「计算机使用」授权，因为包括本 Harness 在内的 MCP 客户端无法显示授权表单。绑定非回环地址意味着把本机的远程控制暴露出去，未设置 API Key 时插件会拒绝这种绑定。网关只在插件启用期间运行。",
     "detail": "docs/DETAIL.zh.md"
   }
 }

@@ -217,7 +217,7 @@ try {
 
   const tools = await client.listTools();
   const names = tools.map((tool) => tool.name);
-  assert.deepEqual(names.filter((name) => name.startsWith('mock_')).sort(), ['mock_counter', 'mock_echo']);
+  assert.deepEqual(names.filter((name) => name.startsWith('mock_')).sort(), ['mock_counter', 'mock_echo', 'mock_env']);
   log(`tools/list answered ${names.join(', ')}`);
 
   const echoed = await client.callTool('mock_echo', { text: 'streamable http round trip' });
@@ -228,6 +228,14 @@ try {
   assert.equal(first.text, '1', `first counter call answered ${first.text}`);
   assert.equal(second.text, '2', `second counter call answered ${second.text}: the session did not keep one stdio process`);
   log('two calls in one session incremented the same stdio process (1 then 2)');
+
+  // The consent mode is a plugin setting, but only its arrival as the documented
+  // environment variable makes the served profile stop asking clients for forms
+  // they cannot display — the failure the review reported as "The connected MCP
+  // client does not support form elicitation". Assert the child really got it.
+  const env = JSON.parse((await client.callTool('mock_env')).text);
+  assert.equal(env.DSH_CUA_CONSENT, 'allow', `the served process saw DSH_CUA_CONSENT=${env.DSH_CUA_CONSENT}`);
+  log('the served process received DSH_CUA_CONSENT=allow');
 
   phase('stop the gateway so the browser proof can start it');
   assertStopped(await api.post('/stop'), 'after POST /stop');

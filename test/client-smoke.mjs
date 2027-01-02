@@ -497,6 +497,7 @@ const RUNNING_STATE = {
 		healthEndpoint: '/healthz',
 		logLevel: 'info',
 		logLimit: 200,
+		cuaConsent: 'allow',
 		autostart: false,
 		allowInsecureRemote: false,
 	},
@@ -754,13 +755,16 @@ await check('the form round-trips the settings document', () => {
 	assert.deepEqual(patch.args, RUNNING_STATE.settings.args, 'the argument array must survive the round trip');
 	assert.deepEqual(patch.env, RUNNING_STATE.settings.env, 'the env object must survive the round trip');
 	assert.equal(patch.logLevel, 'info', 'the log level must survive the round trip');
+	assert.equal(patch.cuaConsent, 'allow', 'the consent mode must survive the round trip');
 	assert.equal(patch.sessionTimeout, 600000, 'the session timeout must be a number');
-	for (const key of ['serverName', 'command', 'cwd', 'host', 'serverPath', 'healthEndpoint', 'args', 'env', 'port', 'stateful', 'sessionTimeout', 'logLevel', 'logLimit', 'autostart', 'allowInsecureRemote']) {
+	for (const key of ['serverName', 'command', 'cwd', 'host', 'serverPath', 'healthEndpoint', 'args', 'env', 'port', 'stateful', 'sessionTimeout', 'logLevel', 'logLimit', 'cuaConsent', 'autostart', 'allowInsecureRemote']) {
 		assert.ok(Object.prototype.hasOwnProperty.call(patch, key), `the settings patch is missing ${key}`);
 	}
 	const blank = plain(api.formFromSettings(null));
 	assert.equal(blank.stateful, true, 'a missing settings file keeps the contract default');
 	assert.equal(blank.logLevel, 'info', 'a missing settings file defaults to info');
+	assert.equal(blank.cuaConsent, 'allow', 'a missing settings file must approve Computer Use consent, or the endpoint cannot use it');
+	assert.equal(api.settingsPatchFromForm({ cuaConsent: 'approve' }).cuaConsent, 'allow', 'an unknown consent mode must fall back to allow');
 	assert.deepEqual(plain(api.settingsPatchFromForm({ port: 'eighty' })).port, 'eighty', 'invalid numbers must reach the Host as text so it can reject them');
 	assert.deepEqual(plain(api.settingsPatchFromForm({ logLevel: 'loud' })).logLevel, 'info', 'an unknown level must fall back to info');
 	assert.equal(api.numberOrRaw(' 8787 '), 8787, 'numberOrRaw trims and parses');
@@ -1202,6 +1206,43 @@ await check('a save that needs a restart offers the action', () => {
 	assert.ok(text.includes('网关仍在使用旧设置'), 'the restart notice must explain why the change is not live yet');
 	assert.ok(text.includes('有未保存的修改'), 'the form must flag the draft as unsaved');
 	assert.equal(byTestId(found.elements, 'rc-settings-save')?.props.disabled, false, 'Save must stay reachable while a draft is pending');
+});
+
+await check('the settings form offers the consent mode and spells out what it means', () => {
+	const api = bundleOrFail().exports.__rcTest;
+	const base = api.formFromSettings(RUNNING_STATE.settings);
+	const treeWith = (cuaConsent) => {
+		const found = { text: [], elements: [] };
+		walkTree(api.SettingsCard({
+			draft: { ...base, cuaConsent },
+			busy: '',
+			dirty: false,
+			restartRequired: false,
+			disabled: false,
+			onChange: () => {},
+			onSave: () => {},
+			onLoadDefaults: () => {},
+			onRestart: () => {},
+		}), found);
+		return found;
+	};
+	const allow = treeWith('allow');
+	const select = byTestId(allow.elements, 'rc-cua-consent');
+	assert.ok(select, 'the form must expose the Computer Use consent mode');
+	assert.equal(select.type, 'select', 'the mode is a fixed set of choices, so it is a select');
+	assert.equal(select.props.value, 'allow', 'the form must show the mode the Host is actually using');
+	const modes = allow.elements.filter((element) => element.type === 'option').map((element) => element.props.value);
+	assert.ok(modes.includes('allow') && modes.includes('elicit'), 'both consent modes must be offered');
+	const allowText = allow.text.join(' ');
+	assert.ok(allowText.includes('自动允许'), 'the allow choice must be named in the dictionaries');
+	assert.ok(allowText.includes('操作桌面'), 'the hint must say that the endpoint can operate the desktop');
+
+	const elicit = treeWith('elicit');
+	assert.equal(byTestId(elicit.elements, 'rc-cua-consent').props.value, 'elicit', 'the chosen mode must be the one shown');
+	assert.ok(
+		elicit.text.join(' ').includes('表单确认'),
+		'choosing elicit must say, before saving, that a client without approval forms will be refused',
+	);
 });
 
 await check('the copy control refuses to copy nothing', () => {

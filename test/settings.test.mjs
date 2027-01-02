@@ -125,6 +125,7 @@ describe('dsh-remote-cua settings: defaults', () => {
       'args',
       'autostart',
       'command',
+      'cuaConsent',
       'cwd',
       'env',
       'healthEndpoint',
@@ -155,6 +156,9 @@ describe('dsh-remote-cua settings: defaults', () => {
     assert.equal(settings.healthEndpoint, '/healthz');
     assert.equal(settings.logLevel, 'info');
     assert.equal(settings.logLimit, 200);
+    // Allow, because the clients this gateway exists for cannot display the
+    // approval form that `elicit` would ask them for.
+    assert.equal(settings.cuaConsent, 'allow');
     assert.equal(settings.autostart, false);
     assert.equal(settings.allowInsecureRemote, false);
     assert.equal(isLoopbackHost(settings.host), true);
@@ -281,6 +285,15 @@ describe('dsh-remote-cua settings: the accept/reject matrix', () => {
     }
     for (const logLevel of ['verbose', '', 'INFO', 1, null]) {
       refused({ logLevel }, `logLevel ${JSON.stringify(logLevel)}`);
+    }
+  });
+
+  it('accepts only the two consent modes', () => {
+    for (const cuaConsent of ['allow', 'elicit']) {
+      assert.equal(normalized({ cuaConsent }).cuaConsent, cuaConsent);
+    }
+    for (const cuaConsent of ['approve', '', 'ALLOW', true, null]) {
+      refused({ cuaConsent }, `cuaConsent ${JSON.stringify(cuaConsent)}`);
     }
   });
 
@@ -555,5 +568,27 @@ describe('dsh-remote-cua settings: advisories', () => {
       assert.equal(typeof warning.message, 'string');
       assert.ok(warning.message.length > 0);
     }
+  });
+
+  it('warns that eliciting consent needs a client that can show forms', () => {
+    const asked = normalized({ cuaConsent: 'elicit' });
+    const warning = warningsFor(asked).find((entry) => entry.code === 'consent-needs-forms');
+    assert.ok(warning, `expected consent-needs-forms, got ${warningsFor(asked).map((entry) => entry.code).join(', ')}`);
+    assert.match(warning.message, /MCP client/u, 'the message must name who cannot answer');
+    // The default is the quiet one: a working configuration says nothing.
+    assert.equal(warningsFor(normalized({ cuaConsent: 'allow' })).some((entry) => entry.code === 'consent-needs-forms'), false);
+  });
+
+  it('warns when an explicit DSH_CUA_CONSENT entry overrides the setting', () => {
+    const overridden = normalized({ cuaConsent: 'allow', env: { DSH_CUA_CONSENT: 'elicit' } });
+    assert.ok(
+      warningsFor(overridden).some((entry) => entry.code === 'consent-overridden'),
+      'an env entry that disagrees with the setting must say that it wins',
+    );
+    const agreeing = normalized({ cuaConsent: 'allow', env: { DSH_CUA_CONSENT: 'allow' } });
+    assert.equal(warningsFor(agreeing).some((entry) => entry.code === 'consent-overridden'), false);
+    // Another DSH_CUA_ variable is not a consent override.
+    const unrelated = normalized({ cuaConsent: 'allow', env: { DSH_CUA_WORKSPACE: 'C:/work' } });
+    assert.equal(warningsFor(unrelated).some((entry) => entry.code === 'consent-overridden'), false);
   });
 });

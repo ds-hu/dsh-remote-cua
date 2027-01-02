@@ -13,6 +13,9 @@
  *   session that answer 1 then 2 prove that `stateful: true` kept ONE stdio
  *   process alive between requests. A fresh process per request would answer 1
  *   both times, which is the failure the assertion is there to catch.
+ * - `mock_env` reports the `DSH_CUA_*` variables the child was started with, so
+ *   the e2e suite can prove the gateway passed the configured consent mode on
+ *   to the served profile rather than only accepting the setting.
  *
  * Nothing but JSON-RPC lines may reach stdout: a stray `console.log` would be
  * a protocol error, so diagnostics go to stderr, which supergateway captures
@@ -38,7 +41,7 @@ const SERVER_INFO = { name: 'dsh-remote-cua-mock', version: '0.0.0' };
  */
 let counter = 0;
 
-/** The two tools the fixture advertises. */
+/** The tools the fixture advertises. */
 const TOOLS = [
   {
     name: 'mock_echo',
@@ -52,6 +55,11 @@ const TOOLS = [
   {
     name: 'mock_counter',
     description: 'Return how many times this process has answered, counting from 1.',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'mock_env',
+    description: 'Report the DSH_CUA_* variables this stdio process was started with.',
     inputSchema: { type: 'object', properties: {} },
   },
 ];
@@ -80,6 +88,14 @@ function callTool(name, args) {
   if (name === 'mock_counter') {
     counter += 1;
     return textResult(String(counter));
+  }
+  if (name === 'mock_env') {
+    // Only the two variables the profile documents: this fixture must never
+    // become a way to print the rest of the environment into a test log.
+    return textResult(JSON.stringify({
+      DSH_CUA_CONSENT: process.env.DSH_CUA_CONSENT ?? null,
+      DSH_CUA_WORKSPACE: process.env.DSH_CUA_WORKSPACE ?? null,
+    }));
   }
   // An unknown tool is a call-level failure, not a protocol failure: the MCP
   // spec answers 200 with isError, which is what a real server does too.
